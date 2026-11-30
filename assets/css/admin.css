@@ -653,7 +653,8 @@ body { font-size: 14px; }
 .nav-children a svg { width: 16px; height: 16px; }
 .side-nav .badge { position: static; margin-left: auto; font-size: 10px; padding: 1px 6px; }
 .side-nav a.active .badge { color: var(--orange-d); background: #fff; }
-.side-site { margin: 16px 22px 0; border-top: 1px solid #353b50; color: #adb6cc; font-size: 12px; }
+.side-site { display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin: 16px 16px 0; padding: 12px 18px; min-height: 44px; border: 0; border-radius: 999px; background: var(--orange); color: #fff; font-size: 13px; font-weight: 600; transition: background .15s; }
+.side-site:hover { background: var(--orange-d); color: #fff; }
 .main { background: #f5f6f8; padding-top: 66px; }
 .workspace-bar { position: fixed; top: 0; left: 240px; right: 0; height: 66px; background: #fff; border-bottom: 1px solid var(--line); z-index: 30; display: flex; align-items: center; gap: 28px; padding: 0 28px; }
 .workspace-context { display: flex; flex-direction: column; gap: 2px; min-width: 145px; font-size: 12px; font-weight: 600; }
@@ -716,7 +717,9 @@ body.auth-mode .main { padding-top: 0; }
   .side-nav { background: #1d2233; padding: 14px 14px 90px; }
   .side-nav a, .nav-toggle { min-height: 46px; font-size: 14px; }
   .nav-children a { min-height: 44px; font-size: 13px; }
-  .side.open .side-site { background: #2d3448; color: #fff; border-color: #40485f; }
+  .side-site { display: none; }
+  .side.open .side-site { background: var(--orange); color: #fff; border: 0; border-radius: 999px; justify-content: center; }
+  .side.open .side-site:hover { background: var(--orange-d); }
   .workspace-bar { display: none; }
   .main { padding-top: 0; }
   .page { padding: 20px 14px 100px; }
@@ -776,6 +779,9 @@ body.auth-mode .main { padding-top: 0; }
 .al-calculation b { font-size: 18px; }
 .al-calculation p { grid-column: 1 / -1; color: var(--ink-2); font-size: 11px; line-height: 1.6; }
 .aluminium-form.wide { width: min(680px, 100%); }
+.excel-btn { border: 1px solid #d9e1db; color: #217346; background: #fff; white-space: nowrap; }
+.excel-btn:hover { background: #eaf5ee; color: #16512f; }
+@media (max-width: 760px) { .excel-btn { min-height: 40px; padding: 0 10px; font-size: 11px; } .ed-actions { flex-wrap: wrap; justify-content: flex-end; } .ed-actions .excel-btn { padding: 0 10px; } }
 @media (min-width: 761px) {
   .aluminium-table { overflow-x: auto; scrollbar-width: thin; scrollbar-color: #c4c9d4 #f5f6f8; }
   .aluminium-table table { min-width: 1370px; }

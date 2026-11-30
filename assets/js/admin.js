@@ -2,6 +2,7 @@
   const { db, money, moneyShort, esc, totals, COMPANY } = GT;
   const $ = (s, el = document) => el.querySelector(s);
   const main = $('#main');
+  let EXCEL_VIEW = null;
 
   /* ---------------- icons ---------------- */
   const P = {
@@ -175,9 +176,12 @@
   // create = { label, act }: a compact "New …" button in the header on desktop
   // (phones get the full-width bottom bar from fab() instead)
   function head(title, create) {
+    EXCEL_VIEW = null;
     const newBtn = create && !(colOfAct(create.act) && !GT.can('write', colOfAct(create.act)))
       ? `<button class="pill-btn solid head-new" data-act="${create.act}">${ic('plus')}${esc(create.label.charAt(0) + create.label.slice(1).toLowerCase())}</button>` : '';
-    return `<div class="page-head"><h1>${esc(title)}</h1><div class="head-tools">${newBtn}<button class="round" data-act="search" aria-label="Search">${ic('search')}</button></div></div>`;
+    const page = location.hash.split('/')[1] || 'overview';
+    const excel = page !== 'account' && page !== 'settings' && canSee(page) ? '<button class="pill-btn excel-btn" data-act="export-excel">Export Excel</button>' : '';
+    return `<div class="page-head"><h1>${esc(title)}</h1><div class="head-tools">${excel}${newBtn}<button class="round" data-act="search" aria-label="Search">${ic('search')}</button></div></div>`;
   }
   const FAB_COL = { 'new-invoices': 'invoices', 'new-quotations': 'quotations', 'add-clients': 'clients', 'add-vendors': 'vendors', 'add-procurement': 'procurement', 'add-expenses': 'expenses', 'add-payments': 'payments', 'run-payroll': 'payroll' };
   const colOfAct = (act) => FAB_COL[act] || (/^add-/.test(act) && act !== 'add-staff' ? act.slice(4) : null);
@@ -274,6 +278,10 @@
           ${GT.can("write", "expenses") ? `<div class="mini-row" data-act="exp"><div>Log an expense<small>Freight, clearing, office…</small></div>${ic('plusO', 'i" style="color:var(--orange)')}</div>` : ""}
         </div>
       </div></div>`;
+    EXCEL_VIEW = [{ name: 'Summary', headers: ['Measure', 'Value'], rows: [
+      ['Period', ym], ['Collected this month', collected], ['Outstanding receivables', outstanding], ['Expenses this month', exp],
+      ['Open procurement orders', open.length], ['Open procurement value', sum(open, (p) => p.value)], ['Overdue invoices', overdue.length],
+    ] }];
   };
 
   /* ================= INVOICES / QUOTATIONS LISTS ================= */
@@ -305,6 +313,11 @@
       <div class="table-wrap doc-ledger"><table><thead><tr><th>Date</th><th>Reference</th><th>Customer</th><th>Status</th><th class="r">Amount</th>${isInv ? '<th class="r">Balance due</th>' : ''}</tr></thead><tbody>${shown.map((r) => `<tr data-go="#/${kind}/${r.d.id}" tabindex="0"><td data-label="Date">${fmtD(r.d.date)}</td><td data-label="Reference"><a class="document-link" href="#/${kind}/${r.d.id}">${esc(r.d.number)}</a></td><td data-label="Customer">${esc(clientName(r.d))}</td><td data-label="Status">${chip(r.chipSt, r.label)}</td><td class="r tnum" data-label="Amount">${money(r.s.total)}</td>${isInv ? `<td class="r tnum" data-label="Balance due">${money(r.st === 'Draft' ? 0 : r.s.bal)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${isInv ? 6 : 5}" class="empty">No ${isInv ? 'invoices' : 'quotations'} for this period.</td></tr>`}</tbody></table></div>
       <div class="rows doc-cards">${shown.map((r) => `<div class="row-card" data-go="#/${kind}/${r.d.id}" tabindex="0"><span class="row-ico">${ic('doc')}</span><div class="row-main"><b>${esc(clientName(r.d))}</b><small>${esc(r.d.number)}${r.d.source ? ' · from website' : ''}</small></div><div class="row-end"><b class="tnum">${money(r.s.total)}</b>${chip(r.chipSt, r.label)}</div></div>`).join('') || `<div class="empty">No ${isInv ? 'invoices' : 'quotations'} for ${period.toLowerCase()}.</div>`}</div>
     </div>${fab(isInv ? 'CREATE INVOICE' : 'CREATE QUOTATION', 'new-' + kind)}`;
+    EXCEL_VIEW = [
+      { name: isInv ? 'Invoices' : 'Quotations', headers: ['Date', 'Reference', 'Customer', 'Status', 'Subtotal', 'Discount', 'VAT', 'Total', ...(isInv ? ['Paid', 'Credits', 'Balance due'] : [])],
+        rows: shown.map((r) => { const t = totals(r.d); return [r.d.date, r.d.number, clientName(r.d), r.label, t.subtotal, t.discount, t.tax, t.total, ...(isInv ? [r.s.paid, r.s.credited, r.st === 'Draft' ? 0 : r.s.bal] : [])]; }) },
+      { name: 'Line items', headers: ['Document reference', 'Description', 'Quantity', 'Unit price', 'Amount'], rows: shown.flatMap((r) => (r.d.items || []).map((i) => [r.d.number, i.desc, Number(i.qty), Number(i.rate), Number(i.qty) * Number(i.rate)])) },
+    ];
   }
   PAGES.invoices = () => docList('invoices');
   PAGES.quotations = () => docList('quotations');
@@ -328,7 +341,7 @@
     const pays = isInv && ED.saved ? db.all('payments').filter((p) => p.invoiceId === doc.id) : [];
     main.innerHTML = `<div class="ed">
       <div class="ed-top"><a class="back" href="#/${kind}" aria-label="Back">${ic('back', 'i" style="width:18px;height:18px')}</a>
-        <div class="ed-actions"><button class="pill-btn" data-act="preview">Preview</button><button class="pill-btn" data-act="save" ${ED.dirty || !ED.saved ? '' : 'disabled'}>Save</button></div></div>
+        <div class="ed-actions"><button class="pill-btn excel-btn" data-act="export-excel">Export Excel</button><button class="pill-btn" data-act="preview">Preview</button><button class="pill-btn" data-act="save" ${ED.dirty || !ED.saved ? '' : 'disabled'}>Save</button></div></div>
       ${doc.request ? `<div class="card req-card"><div class="card-lbl" style="color:var(--orange-d);font-weight:600">Website quotation request · ${fmtD(doc.date)}</div>
         <dl><dt>Name</dt><dd>${esc(doc.request.name)}</dd><dt>Email</dt><dd>${esc(doc.request.email)}</dd><dt>Phone</dt><dd>${esc(doc.request.phone)}</dd><dt>Delivery city</dt><dd>${esc(doc.request.city || '—')}</dd><dt>Category</dt><dd>${esc(doc.request.category)} · ${esc(doc.request.condition)}</dd><dt>Quantity</dt><dd>${esc(doc.request.qty)}</dd><dt>Item</dt><dd>${esc(doc.request.item)}</dd></dl>
         ${!doc.clientId ? '<button class="ghost" data-act="req-client" style="background:#fff">Create client from request</button>' : ''} <span style="font-size:13px;color:var(--muted)">Price the item below, then set status to Sent.</span></div>` : ''}
@@ -496,6 +509,52 @@
       <tbody>${list.map((r) => `<tr data-edit="${col}:${r.id}">${columns.map((c) => `<td class="${c.r ? 'r tnum' : ''}" data-label="${esc(c.label)}">${c.html ? c.get(r) : esc(c.get(r))}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" style="text-align:center;color:var(--muted);padding:40px">Nothing here yet.</td></tr>`}</tbody></table></div>
     </div>${addLabel ? fab(addLabel, 'add-' + col) : ''}`;
     const inp = $(`[data-tblq="${key}"]`); if (TBL[key]) { inp.focus(); inp.setSelectionRange(99, 99); }
+    EXCEL_VIEW = [{ name: title, headers: columns.map((c) => c.label), rows: list.map((r) => columns.map((c) => excelValue(c.get(r), c.r, c.html))) }];
+  }
+
+  /* Excel exports use the permitted current view, not the full database cache. */
+  function excelValue(value, numeric = false, html = false) {
+    if (value == null || typeof value === 'number' || typeof value === 'boolean') return value;
+    const text = html ? new DOMParser().parseFromString(String(value), 'text/html').body.textContent.trim() : String(value);
+    if (!numeric) return text;
+    const cleaned = text.replace(/[,\s\u20a6\u00a3\u20ac$]/g, '');
+    if (/^[+-]?\d+(?:\.\d+)?$/.test(cleaned) || /^\(\d+(?:\.\d+)?\)$/.test(cleaned)) return cleaned.startsWith('(') ? -Number(cleaned.slice(1, -1)) : Number(cleaned);
+    return text;
+  }
+  function documentExcelSheets(doc, kind) {
+    const t = totals(doc), state = kind === 'invoices' && doc.id ? invState(doc) : null;
+    return [
+      { name: 'Document', headers: ['Field', 'Value'], rows: [
+        ['Type', kind === 'invoices' ? 'Invoice' : 'Quotation'], ['Reference', doc.number], ['Customer', clientName(doc)], ['Date', doc.date], ['Status', state ? state.label : doc.status],
+        ['Currency', db.settings().currency || 'NGN'], ['Terms', doc.terms], ['Subtotal', t.subtotal], ['Discount', t.discount], ['VAT', t.tax], ['Total', t.total],
+        ...(state ? [['Payments received', state.paid], ['Applied credits', state.credited], ['Balance due', state.bal]] : []), ['Notes', doc.notes || ''],
+      ] },
+      { name: 'Line items', headers: ['Description', 'Quantity', 'Unit price', 'Amount'], rows: (doc.items || []).map((i) => [i.desc, Number(i.qty), Number(i.rate), Number(i.qty) * Number(i.rate)]) },
+    ];
+  }
+  function exportExcel() {
+    const page = location.hash.split('/')[1] || 'overview';
+    if (!GT.user || !canSee(page) || ['account', 'settings'].includes(page)) return toast('You do not have access to export this page.');
+    try {
+      const title = ED ? ED.doc.number || 'Sales document' : ($('h1', main) || {}).textContent || 'Business overview';
+      let sheets = ED ? documentExcelSheets(ED.doc, ED.kind) : EXCEL_VIEW;
+      if (!sheets) {
+        const col = PAGE_COL[page];
+        if (col && FIELDS[col]) {
+          const fields = FIELDS[col];
+          sheets = [{ name: title, headers: fields.map((f) => f.label), rows: db.all(col).map((r) => fields.map((f) => {
+            if (f.type === 'select') { const options = typeof f.options === 'function' ? f.options() : f.options; const match = options.find((o) => String(Array.isArray(o) ? o[0] : o) === String(r[f.name] ?? '')); return match ? (Array.isArray(match) ? match[1] : match) : r[f.name] || ''; }
+            return f.type === 'number' ? r[f.name] == null ? null : Number(r[f.name]) : r[f.name] ?? '';
+          })) }];
+        } else sheets = [];
+      }
+      const summary = Array.from(main.querySelectorAll('.kpi')).map((k) => [($('small', k) || {}).textContent || '', excelValue(($('b', k) || {}).textContent || '', true), ($('span', k) || {}).textContent || '']);
+      if (!sheets.length && summary.length) sheets = [{ name: 'Summary', headers: ['Measure', 'Value', 'Detail'], rows: summary }];
+      if (!sheets.length) return toast('No report data is available on this page.');
+      const filters = Array.from(main.querySelectorAll('[data-tblq], .seg .on, [data-stock-category], [data-attdate], .month-pill span')).map((el) => el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : el.value || el.textContent).filter(Boolean);
+      GT_EXCEL.download({ title: `GORPAT - ${title}`, sheets, note: `Currency: ${db.settings().currency || 'NGN'}. Current view${filters.length ? ': ' + filters.join(' / ') : ''}. Snapshot only; edits in Excel do not update GORPAT.` }, `GORPAT-${title}-${today()}`);
+      toast('Excel download created');
+    } catch (err) { toast('Could not export: ' + err.message); }
   }
   const FIELDS = {
     vendors: [{ name: 'name', label: 'Vendor name', required: true }, { name: 'category', label: 'Category', type: 'select', options: ['Oil & gas materials', 'Industrial equipment', 'Building materials', 'Medical supplies', 'IT & office', 'General merchandise', 'Logistics'] },
@@ -630,6 +689,12 @@
         <div class="panel"><h3>Receivables aging</h3>${Object.entries(aging).map(([k, v]) => `<div class="mini-row" style="cursor:default"><span>${k}</span><b class="tnum" style="color:${k !== 'Current' && v ? 'var(--red)' : ''}">${money(v)}</b></div>`).join('')}</div>
         <div class="panel"><h3>Top clients by invoiced value</h3>${top.map(([n, v]) => `<div style="padding:8px 0;font-size:14px"><div style="display:flex;justify-content:space-between"><span>${esc(n)}</span><b class="tnum">${moneyShort(v)}</b></div><div style="height:6px;background:#f1f1f5;border-radius:3px;margin-top:6px"><div style="height:100%;width:${(v / topMax) * 100}%;background:var(--orange);border-radius:3px"></div></div></div>`).join('') || '<p style="color:var(--muted)">No data yet</p>'}</div>
       </div></div>`;
+    EXCEL_VIEW = [
+      { name: 'Summary', headers: ['Measure', 'Value'], rows: [['Year', yr], ['Invoiced', invoicedY], ['Collected', collectedY], ['Expenses', expY], ['Net cash', collectedY - expY]] },
+      { name: 'Monthly cash and expenses', headers: ['Month', 'Collected', 'Expenses', 'Net cash'], rows: months.map((m, i) => [m, rev[i], exp[i], rev[i] - exp[i]]) },
+      { name: 'Receivables ageing', headers: ['Age band', 'Outstanding balance'], rows: Object.entries(aging) },
+      { name: 'Top customers all time', headers: ['Customer', 'Invoiced value'], rows: top },
+    ];
   };
 
   /* ================= ACCOUNT ================= */
@@ -1068,6 +1133,7 @@
       ] });
     $('.page', main).classList.add('aluminium-page');
     $('.table-wrap', main).classList.add('aluminium-table');
+    EXCEL_VIEW.unshift({ name: 'Summary', headers: ['Measure', 'Value'], rows: [['Stock value', value], ['Total metric tons', totalTons], ['Total pieces', pieces], ['Damaged pieces', sum(details, (m) => m.damaged)], ['Unit price per ton', rates.length === 1 ? rates[0] : 'Varies or unset'], ['Missing weight or conversion', missingWeight], ['Missing price', missingPrice]] });
   }
   function aluminiumPriceModal(mode) {
     if (!GT.can('write', 'stock')) return;
@@ -1235,6 +1301,11 @@
         ${line(`Net profit${f.revenue ? ` <span class="muted">(${((f.net / f.revenue) * 100).toFixed(1)}%)</span>` : ''}`, f.net, 'grand')}
       </tbody></table>
       <p class="page-sub" style="margin:14px 0 0">Excludes VAT. Cost of sales = procurement orders (ordered, in transit or delivered) plus Purchases expenses.</p></div></div>`;
+    EXCEL_VIEW = [{ name: 'Profit and loss', headers: ['Description', 'Amount'], rows: [
+      ['Invoiced sales (excl. VAT)', f.sales], ['Less applied credit notes', -f.credits], ['Total revenue', f.revenue],
+      ['Procurement orders and purchases', f.cogs], ['Gross profit', f.gross],
+      ...Object.entries(f.opex).sort((a, b) => b[1] - a[1]), ['Total operating expenses', f.opTotal], ['Net profit', f.net],
+    ] }];
   };
 
   PAGES.cashflow = function () {
@@ -1257,6 +1328,10 @@
       <div class="panel"><h3>Weekly cash in vs cash out <span class="legend"><span><i style="background:var(--orange)"></i>Cash in</span><span><i style="background:#3b3b44"></i>Cash out</span></span></h3>
         <div class="chart">${weeks.map((w) => `<div class="col"><div class="bars"><div class="bar rev" style="height:${(w.cin / max) * 100}%" data-v="${moneyShort(w.cin)}"></div><div class="bar exp" style="height:${(w.cout / max) * 100}%" data-v="${moneyShort(w.cout)}"></div></div></div>`).join('')}</div>
         <div class="chart-x">${weeks.map((w) => `<span>${w.label}</span>`).join('')}</div></div></div>`;
+    EXCEL_VIEW = [
+      { name: 'Summary', headers: ['Measure', 'Amount'], rows: [['Opening balance', openM], ['Cash in', cin], ['Cash out', cout], ['Closing balance', openM + cin - cout]] },
+      { name: 'Weekly cash flow', headers: ['Week commencing', 'Cash in', 'Cash out', 'Net cash'], rows: weeks.map((w) => [w.label, w.cin, w.cout, w.cin - w.cout]) },
+    ];
   };
 
   let vatYm = null;
@@ -1274,6 +1349,10 @@
       <div class="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Client / supplier</th><th class="r">Base amount</th><th class="r">VAT</th></tr></thead><tbody>
       ${rows.map((x) => `<tr class="static"><td data-label="Date">${fmtD(x.date)}</td><td data-label="Type">${chip(x.type === 'Output' ? 'Request' : 'Ordered', x.type)}</td><td data-label="Reference">${esc(x.ref)}</td><td data-label="Client / supplier">${esc(x.who)}</td><td class="r tnum" data-label="Base amount">${money(x.base)}</td><td class="r tnum" data-label="VAT">${money(x.vat)}</td></tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:40px">No VAT transactions this month.</td></tr>'}
       </tbody></table></div></div>`;
+    EXCEL_VIEW = [
+      { name: 'Summary', headers: ['Measure', 'Value'], rows: [['Period', vatYm], ['Output VAT', o], ['Input VAT', i], ['Net VAT payable', o - i]] },
+      { name: 'VAT transactions', headers: ['Date', 'Type', 'Reference', 'Customer or supplier', 'Base amount', 'VAT'], rows: rows.map((x) => [x.date, x.type, x.ref, x.who, x.base, x.vat]) },
+    ];
   };
 
   /* ---------- HR: staff, attendance, payroll ---------- */
@@ -1303,6 +1382,7 @@
       <div class="table-wrap"><table><thead><tr><th>Staff</th><th>Department</th><th>Clock in</th><th>Clock out</th><th>Status</th>${canW ? '<th>Mark</th>' : ''}</tr></thead><tbody>
       ${emps.map((e) => { const r = recOf(e.id) || {}; return `<tr data-att="${e.id}"><td data-label="Staff">${esc(e.name)}</td><td data-label="Department">${esc(e.department || '—')}</td><td data-label="Clock in" class="tnum">${esc(r.clockIn || '—')}</td><td data-label="Clock out" class="tnum">${esc(r.clockOut || '—')}</td><td data-label="Status">${r.status ? sc(r.status) : '<span class="muted">Not marked</span>'}</td>${canW ? `<td data-label="Mark"><div class="mark-seg">${['Present', 'Late', 'On leave', 'Absent'].map((st) => `<button type="button" data-mark="${e.id}|${st}" class="${r.status === st ? 'on' : ''}">${st}</button>`).join('')}</div></td>` : ''}</tr>`; }).join('') || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:40px">Add staff under HR &amp; payroll → Staff first.</td></tr>`}
       </tbody></table></div></div>`;
+    EXCEL_VIEW = [{ name: 'Attendance', headers: ['Date', 'Staff', 'Department', 'Clock in', 'Clock out', 'Status'], rows: emps.map((e) => { const r = recOf(e.id) || {}; return [attDate, e.name, e.department || '', r.clockIn || '', r.clockOut || '', r.status || 'Not marked']; }) }];
   };
   function markAttendance(eid, st) {
     const r = db.all('attendance').find((a) => a.date === attDate && a.employeeId === eid);
@@ -1337,6 +1417,10 @@
           <tr class="static total"><td data-label="Total"><b>Total</b></td>${cell('Gross', sel.gross, 1)}${cell('Deductions', sel.deductions, 1)}${cell('Net', sel.net, 1)}</tr></tbody></table></div>
         ${canW ? `<div class="modal-foot">${sel.status !== 'Paid' ? '<button class="ghost danger left" data-payact="del">Delete run</button><button class="pill-btn solid" data-payact="paid">Mark as paid</button>' : `<span class="muted left">Paid ${fmtLong(sel.paidDate || sel.date)}${sel.expenseId ? ' · logged as a salary expense' : ''}</span>`}</div>` : ''}`
         : '<h3>Breakdown</h3><p class="muted">Run payroll to see a breakdown.</p>'}</div></div></div>${fab('RUN PAYROLL', 'run-payroll')}`;
+    EXCEL_VIEW = sel ? [
+      { name: 'Summary', headers: ['Measure', 'Value'], rows: [['Period', sel.period], ['Status', sel.status], ['Gross pay', sel.gross], ['Deductions', sel.deductions], ['Net pay', sel.net]] },
+      { name: 'Payroll breakdown', headers: ['Staff', 'Gross pay', 'PAYE and pension', 'Net pay'], rows: (sel.lines || []).map((l) => [l.name, l.gross, l.deductions, l.net]) },
+    ] : [{ name: 'Payroll', headers: ['Period', 'Status', 'Gross pay', 'Deductions', 'Net pay'], rows: [] }];
   };
   function runPayrollModal() {
     if (!GT.can('write', 'payroll')) return toast("Your role doesn't allow this");
@@ -1679,6 +1763,7 @@
     const k = location.hash.includes('quotations') ? 'quotations' : 'invoices';
     if (/^add-/.test(act) && act !== 'add-staff' && FIELDS[act.slice(4)]) return editRecord(act.slice(4));
     switch (act) {
+      case 'export-excel': return exportExcel();
       case 'search': return searchModal();
       case 'prev': case 'next': { const L = LIST[k]; const [y, m] = L.ym.split('-').map(Number); const d = L.mode === 'year' ? new Date(y + (act === 'next' ? 1 : -1), m - 1, 1) : new Date(y, m - 1 + (act === 'next' ? 1 : -1), 1); L.ym = GT.iso(d).slice(0, 7); return docList(k); }
       case 'new-invoices': location.hash = '#/invoices/new'; return;

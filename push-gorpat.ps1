@@ -6,14 +6,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Admin JavaScript validation failed.' }
     node --check assets/js/aluminium.js
     if ($LASTEXITCODE -ne 0) { throw 'Aluminium JavaScript validation failed.' }
-    node --test tests/aluminium.test.cjs tests/trading-workspace.test.cjs
+    node --check assets/js/excel.js
+    if ($LASTEXITCODE -ne 0) { throw 'Excel JavaScript validation failed.' }
+    node --test tests/excel.test.cjs tests/aluminium.test.cjs tests/trading-workspace.test.cjs
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed. Nothing was pushed.' }
 
-    git add -- README.md admin/index.html assets/css/admin.css assets/js/admin.js assets/js/aluminium.js tests/aluminium.test.cjs push-gorpat.ps1
+    git add -- README.md admin/index.html assets/css/admin.css assets/js/admin.js assets/js/aluminium.js assets/js/excel.js tests/aluminium.test.cjs tests/excel.test.cjs push-gorpat.ps1
     if ($LASTEXITCODE -ne 0) { throw 'Could not stage the changes.' }
     git diff --cached --quiet
     if ($LASTEXITCODE -eq 1) {
-        git commit -m 'Add stock category dropdowns and dedicated aluminium stock page'
+        git commit -m 'Add Excel report downloads and inventory interface updates'
         if ($LASTEXITCODE -ne 0) { throw 'Commit failed. Nothing was pushed.' }
     } elseif ($LASTEXITCODE -ne 0) {
         throw 'Could not check staged changes.'
