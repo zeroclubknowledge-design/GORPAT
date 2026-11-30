@@ -108,9 +108,10 @@
       let ok = true;
       form.querySelectorAll('[required]').forEach((el) => { const bad = !el.value.trim(); el.style.borderColor = bad ? 'var(--red)' : ''; if (bad) ok = false; });
       if (!ok) return;
+      if (!form.checkValidity()) { form.reportValidity(); return; }
       const data = Object.fromEntries(new FormData(form));
       fields.forEach((f) => { if (f.type === 'number') data[f.name] = f.nullable && String(data[f.name] ?? '').trim() === '' ? null : Number(data[f.name]) || 0; });
-      onSave(data); closeModal();
+      try { onSave(data); closeModal(); } catch (err) { toast(err.message); }
     });
     if (onDelete) $('[data-del]', m).addEventListener('click', () => { if (confirm('Delete this record? This cannot be undone.')) { onDelete(); closeModal(); } });
     return m;
@@ -118,28 +119,36 @@
 
   /* ---------------- shell ---------------- */
   const NAV = [
-    ['', [['overview', 'Business overview'], ['items', 'Items']]],
-    ['Sales & CRM', [['clients', 'Clients'], ['pipeline', 'Pipeline'], ['quotations', 'Quotations'], ['invoices', 'Invoices'], ['returns', 'Returns & credit notes'], ['payments', 'Payments']]],
-    ['Procurement & logistics', [['procurement', 'Procurement'], ['vendors', 'Vendors'], ['warehouses', 'Warehouses'], ['stock', 'Stock & batches'], ['transfers', 'Transfers'], ['deliveries', 'Deliveries'], ['drivers', 'Drivers & routes']]],
+    ['', [['overview', 'Home']]],
+    ['Items', [['items', 'All items'], ['categories', 'Item categories']]],
+    ['Inventory', [['stock', 'Stock & batches'], ['warehouses', 'Warehouses'], ['adjustments', 'Inventory adjustments'], ['transfers', 'Transfer orders'], ['packages', 'Packages'], ['deliveries', 'Shipments & deliveries'], ['drivers', 'Drivers & routes']]],
+    ['Sales', [['clients', 'Customers & enquiries'], ['pipeline', 'Sales pipeline'], ['quotations', 'Quotations'], ['salesorders', 'Sales orders'], ['invoices', 'Invoices'], ['payments', 'Payments received'], ['returns', 'Returns & credit notes']]],
+    ['Purchases', [['vendors', 'Vendors'], ['procurement', 'Purchase orders'], ['receipts', 'Purchase receives'], ['bills', 'Bills']]],
     ['Financials', [['expenses', 'Expenses'], ['pnl', 'P&L statement'], ['cashflow', 'Cash flow'], ['vat', 'VAT summary'], ['costledger', 'Cost ledger'], ['reports', 'Reports']]],
     ['HR & payroll', [['employees', 'Staff'], ['attendance', 'Attendance'], ['payroll', 'Payroll']]],
-    ['Admin', [['account', 'Account']]],
+    ['', [['documents', 'Documents'], ['account', 'Account & settings']]],
   ];
+  const navOpen = new Set();
+  const navClosed = new Set();
   function renderNav(active) {
     const newReq = db.all('quotations').filter((q) => q.status === 'Request').length;
     const newEnq = db.all('enquiries').filter((q) => q.status === 'New').length;
     const expiring = db.all('stock').filter((b) => b.expiry && b.expiry <= GT.iso(new Date(Date.now() + 14 * 864e5))).length;
     const badge = { quotations: newReq, clients: newEnq, account: GT.pendingAdmins, stock: expiring };
     const mb = $('#menuBtn'); if (mb) { const has = Object.keys(badge).some((k) => badge[k] && canSee(k)); mb.querySelector('.dot') ? (!has && mb.querySelector('.dot').remove()) : (has && mb.insertAdjacentHTML('beforeend', '<span class="dot"></span>')); }
-    $('#sideNav').innerHTML = NAV.map(([g, items]) => {
+    $('#sideNav').innerHTML = NAV.map(([g, items], i) => {
       const vis = items.filter(([k]) => canSee(k));
       if (!vis.length) return '';
-      return (g ? `<div class="nav-group">${esc(g)}</div>` : '') + vis.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'active' : ''}" title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
+      const links = vis.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''} title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
+      if (!g) return links;
+      const expanded = !navClosed.has(g) && (navOpen.has(g) || vis.some(([k]) => k === active));
+      return `<section class="nav-section"><button class="nav-toggle" data-nav-group="${esc(g)}" aria-expanded="${expanded}" aria-controls="nav-${i}">${ic(vis[0][0])}<span>${esc(g)}</span>${ic('chevR', 'i nav-chevron')}</button><div class="nav-children" id="nav-${i}" ${expanded ? '' : 'hidden'}>${links}</div></section>`;
     }).join('');
   }
   const PAGE_COL = { clients: 'clients', procurement: 'procurement', invoices: 'invoices', quotations: 'quotations', expenses: 'expenses', payments: 'payments', vendors: 'vendors',
     items: 'items', pipeline: 'deals', returns: 'returns', warehouses: 'warehouses', stock: 'stock', transfers: 'transfers', deliveries: 'deliveries', drivers: 'drivers',
-    costledger: 'cost_ledger', employees: 'employees', attendance: 'attendance', payroll: 'payroll' };
+    costledger: 'cost_ledger', employees: 'employees', attendance: 'attendance', payroll: 'payroll',
+    categories: 'items', salesorders: 'sales_orders', packages: 'packages', receipts: 'purchase_receives', bills: 'bills', documents: 'documents', adjustments: 'stock_adjustments' };
   function canSee(page) {
     if (page === 'overview') return true;
     if (page === 'reports' || page === 'pnl' || page === 'cashflow' || page === 'vat') return GT.can('reports');
@@ -183,10 +192,30 @@
     if (!(page === (ED && ED.kind) && id)) ED = null;
     if (!canSee(page)) { location.replace('#/overview'); return; }
     renderNav(page);
+    renderWorkspaceBar(page);
     window.scrollTo(0, 0);
     if ((page === 'invoices' || page === 'quotations') && id) return editor(page, id);
     (PAGES[page] || PAGES.overview)();
   }
+  function renderWorkspaceBar(page) {
+    let bar = $('#workspaceBar');
+    if (!bar) { bar = document.createElement('header'); bar.id = 'workspaceBar'; bar.className = 'workspace-bar'; main.before(bar); }
+    const label = NAV.flatMap(([, items]) => items).find(([key]) => key === page);
+    bar.innerHTML = `<div class="workspace-context"><span class="workspace-label">GORPAT WORKSPACE</span><span>${esc(label ? label[1] : 'Overview')}</span></div><button class="workspace-search" data-workspace-search>${ic('search')}<span>Search your business</span><kbd>/</kbd></button><a class="workspace-account" href="#/account"><span class="workspace-avatar">${esc((GT.user.name || GT.user.email || 'G').charAt(0).toUpperCase())}</span><span>${esc(GT.user.name || 'My account')}<small>${esc(GT.roleLabel(GT.user.role))}</small></span></a>`;
+  }
+  document.addEventListener('click', (e) => {
+    const toggle = e.target.closest('[data-nav-group]');
+    if (toggle) {
+      const group = toggle.dataset.navGroup, open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(open));
+      document.getElementById(toggle.getAttribute('aria-controls')).hidden = !open;
+      if (open) { navOpen.add(group); navClosed.delete(group); } else { navOpen.delete(group); navClosed.add(group); }
+    }
+    if (e.target.closest('[data-workspace-search]')) searchModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && booted && modalEl.hidden && !e.target.closest('input,textarea,select,[contenteditable]')) { e.preventDefault(); searchModal(); }
+  });
   window.addEventListener('hashchange', route);
   window.addEventListener('beforeunload', (e) => { if (ED && ED.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -249,7 +278,7 @@
     const total = shown.reduce((s, r) => s + r.s.total, 0);
     const second = isInv ? shown.reduce((s, r) => s + (r.st === 'Draft' ? 0 : r.s.bal), 0) : shown.filter((r) => r.st === 'Accepted').reduce((s, r) => s + r.s.total, 0);
     const period = L.mode === 'month' ? `${MONTHS[m - 1]} ${y}` : L.mode === 'year' ? String(y) : 'All time';
-    main.innerHTML = `<div class="page">${head(isInv ? 'Invoices' : 'Quotations', { label: isInv ? 'CREATE INVOICE' : 'CREATE QUOTATION', act: 'new-' + kind })}
+    main.innerHTML = `<div class="page doc-list">${head(isInv ? 'Invoices' : 'Quotations', { label: isInv ? 'CREATE INVOICE' : 'CREATE QUOTATION', act: 'new-' + kind })}
       <div style="text-align:center"><div class="month-pill">${L.mode !== 'all' ? `<button data-act="prev" aria-label="Previous">${ic('chevL', 'i" style="width:16px;height:16px')}</button>` : ''}<span>${ic('cal', 'i" style="width:18px;height:18px')}${period}</span>${L.mode !== 'all' ? `<button data-act="next" aria-label="Next">${ic('chevR', 'i" style="width:16px;height:16px')}</button>` : ''}</div></div>
       <div class="totals-hero"><div class="lbl">Total</div><div class="big tnum">${moneyShort(total)}</div>
         <div class="due">${isInv ? `Balance Due: <b class="tnum">${moneyShort(second)}</b>` : `Accepted: <b class="tnum" style="color:var(--green)">${moneyShort(second)}</b>`}</div></div>
@@ -257,7 +286,8 @@
         <div class="seg">${['month', 'year', 'all'].map((md) => `<button data-mode="${md}" class="${L.mode === md ? 'on' : ''}">${md === 'all' ? 'All time' : md[0].toUpperCase() + md.slice(1)}</button>`).join('')}</div>
         <div class="seg">${FILTERS.map((f) => `<button data-filter="${f}" class="${L.filter === f ? 'on' : ''}">${f}</button>`).join('')}</div>
       </div>
-      <div class="rows">${shown.map((r) => `<div class="row-card" data-go="#/${kind}/${r.d.id}" tabindex="0"><span class="row-ico">${ic('doc')}</span><div class="row-main"><b>${esc(clientName(r.d))}</b><small>${esc(r.d.number)}${r.d.source ? ' · from website' : ''}</small></div><div class="row-end"><b class="tnum">${money(r.s.total)}</b>${chip(r.chipSt, r.label)}</div></div>`).join('') || `<div class="empty">No ${isInv ? 'invoices' : 'quotations'} for ${period.toLowerCase()}.</div>`}</div>
+      <div class="table-wrap doc-ledger"><table><thead><tr><th>Date</th><th>Reference</th><th>Customer</th><th>Status</th><th class="r">Amount</th>${isInv ? '<th class="r">Balance due</th>' : ''}</tr></thead><tbody>${shown.map((r) => `<tr data-go="#/${kind}/${r.d.id}" tabindex="0"><td data-label="Date">${fmtD(r.d.date)}</td><td data-label="Reference"><a class="document-link" href="#/${kind}/${r.d.id}">${esc(r.d.number)}</a></td><td data-label="Customer">${esc(clientName(r.d))}</td><td data-label="Status">${chip(r.chipSt, r.label)}</td><td class="r tnum" data-label="Amount">${money(r.s.total)}</td>${isInv ? `<td class="r tnum" data-label="Balance due">${money(r.st === 'Draft' ? 0 : r.s.bal)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${isInv ? 6 : 5}" class="empty">No ${isInv ? 'invoices' : 'quotations'} for this period.</td></tr>`}</tbody></table></div>
+      <div class="rows doc-cards">${shown.map((r) => `<div class="row-card" data-go="#/${kind}/${r.d.id}" tabindex="0"><span class="row-ico">${ic('doc')}</span><div class="row-main"><b>${esc(clientName(r.d))}</b><small>${esc(r.d.number)}${r.d.source ? ' · from website' : ''}</small></div><div class="row-end"><b class="tnum">${money(r.s.total)}</b>${chip(r.chipSt, r.label)}</div></div>`).join('') || `<div class="empty">No ${isInv ? 'invoices' : 'quotations'} for ${period.toLowerCase()}.</div>`}</div>
     </div>${fab(isInv ? 'CREATE INVOICE' : 'CREATE QUOTATION', 'new-' + kind)}`;
   }
   PAGES.invoices = () => docList('invoices');
@@ -290,11 +320,11 @@
         <div class="sub-line"><button class="link" data-act="details">Details</button><span>${st ? chip(st.st === 'Sent' ? 'due' : st.st, st.label) + ' &nbsp;' : isInv ? '' : chip(doc.status) + ' &nbsp;'}${fmtD(doc.date)}</span></div></div>
       <div class="card"><div class="card-lbl">Client</div>
         ${c ? `<div class="client-box" data-act="client"><span class="row-ico">${ic('user', 'i" style="width:22px;height:22px')}</span><div class="row-main"><b>${esc(c.company || c.name)}</b><small>${esc([c.name !== c.company ? c.name : '', c.email].filter(Boolean).join(' · '))}</small></div><span class="link">Change</span></div>` : `<button class="bar-btn" data-act="client">${ic('user')}Add client</button>`}</div>
-      <div class="card"><div class="card-lbl">Items</div>
+      <div class="card ed-items"><div class="card-lbl">Items</div>
         ${doc.items.map((it, i) => `<div class="item-line" data-item="${i}"><b>${esc(it.desc)}</b><small class="tnum">${Number(it.qty)} × ${money(it.rate)}</small><span class="amt tnum">${money(it.qty * it.rate)}</span></div>`).join('')}
         <div class="sum-line strong"><span>Subtotal</span><span class="tnum">${money(t.subtotal)}</span></div>
         <button class="bar-btn" data-act="item">${ic('plusO')}Add item</button></div>
-      <div class="card">
+      <div class="card ed-totals">
         <div class="sum-line"><button class="add" data-act="discount">${ic('plusC')}Discount${doc.discount.value ? ` (${doc.discount.type === 'percent' ? doc.discount.value + '%' : money(doc.discount.value)})` : ''}</button><span class="val tnum">${t.discount ? '−' : ''}${money(t.discount)}</span></div>
         <div class="sum-line"><button class="add" data-act="tax">${ic('plusC')}${doc.taxOn ? 'VAT' : 'Add VAT'} (${Number(doc.taxRate)}%)</button><span class="val tnum">${money(t.tax)}</span></div>
         <div class="divider"></div>
@@ -528,7 +558,7 @@
   PAGES.procurement = function () {
     const proc = db.all('procurement');
     const pipe = ['Sourcing', 'Ordered', 'In transit', 'Delivered'].map((s, i) => { const n = proc.filter((p) => p.status === s); return `<div class="pipe p${i + 1}"><small>${s}</small><b class="tnum">${n.length}</b><small class="tnum">${moneyShort(n.reduce((a, p) => a + p.value, 0))}</small></div>`; }).join('');
-    tablePage({ key: 'pr', title: 'Procurement', col: 'procurement', addLabel: 'NEW PROCUREMENT ORDER', extraTop: `<div class="pipeline">${pipe}</div>`, columns: [
+    tablePage({ key: 'pr', title: 'Purchase orders', col: 'procurement', addLabel: 'NEW PROCUREMENT ORDER', extraTop: `<div class="pipeline">${pipe}</div>`, columns: [
       { label: 'Ref', get: (r) => r.ref }, { label: 'Date', get: (r) => fmtD(r.date) }, { label: 'Item', get: (r) => r.item }, { label: 'Client', get: (r) => (client(r.clientId) || {}).company || '—' },
       { label: 'Vendor', get: (r) => (vendor(r.vendorId) || {}).name || '—' }, { label: 'Value', r: true, get: (r) => money(r.value) }, { label: 'Status', html: true, get: (r) => chip(r.status) }] });
   };
@@ -690,9 +720,9 @@
   const ALL_EDIT = Object.fromEntries(GT.SECTIONS.map((k) => [k, k === 'reports' ? 'view' : 'edit']));
   const PRESETS = [
     ['Full access', ALL_EDIT],
-    ['Sales', { items: 'view', clients: 'edit', enquiries: 'edit', deals: 'edit', quotations: 'edit', invoices: 'view', returns: 'edit', deliveries: 'view' }],
-    ['Procurement & logistics', { items: 'edit', clients: 'view', quotations: 'view', invoices: 'view', procurement: 'edit', vendors: 'edit', warehouses: 'edit', stock: 'edit', transfers: 'edit', deliveries: 'edit', drivers: 'edit', cost_ledger: 'edit' }],
-    ['Finance', { items: 'view', clients: 'edit', quotations: 'edit', invoices: 'edit', returns: 'edit', payments: 'edit', procurement: 'view', vendors: 'view', expenses: 'edit', cost_ledger: 'view', reports: 'view', payroll: 'view' }],
+    ['Sales', { items: 'view', clients: 'edit', enquiries: 'edit', deals: 'edit', quotations: 'edit', invoices: 'view', returns: 'edit', deliveries: 'view', sales_orders: 'edit', packages: 'view', documents: 'edit' }],
+    ['Procurement & logistics', { items: 'edit', clients: 'view', quotations: 'view', invoices: 'view', procurement: 'edit', vendors: 'edit', warehouses: 'edit', stock: 'edit', transfers: 'edit', deliveries: 'edit', drivers: 'edit', cost_ledger: 'edit', stock_adjustments: 'edit', sales_orders: 'view', packages: 'edit', purchase_receives: 'edit', bills: 'view', documents: 'edit' }],
+    ['Finance', { items: 'view', clients: 'edit', quotations: 'edit', invoices: 'edit', returns: 'edit', payments: 'edit', procurement: 'view', vendors: 'view', expenses: 'edit', cost_ledger: 'view', reports: 'view', payroll: 'view', bills: 'edit', documents: 'edit' }],
     ['HR', { employees: 'edit', attendance: 'edit', payroll: 'edit' }],
     ['View only', Object.fromEntries(GT.SECTIONS.map((k) => [k, 'view']))],
     ['No access', {}],
@@ -774,14 +804,19 @@
     });
   }
   function searchModal() {
-    const m = modal('Search', `<div class="search" style="background:#f4f4f7;margin-bottom:10px">${ic('search')}<input data-q placeholder="Clients, invoice numbers, quotations…"></div><div class="pick-list" data-res></div>`);
+    const m = modal('Search your business', `<div class="search" style="background:#f4f4f7;margin-bottom:10px">${ic('search')}<input data-q placeholder="Pages, items, customers, orders, invoices..."></div><div class="pick-list" data-res></div>`);
     const res = $('[data-res]', m);
     $('[data-q]', m).addEventListener('input', (e) => {
       const q = e.target.value.toLowerCase().trim(); if (!q) { res.innerHTML = ''; return; }
       const hits = [];
-      db.all('clients').forEach((c) => { if ((c.name + c.company + c.email).toLowerCase().includes(q)) hits.push(['#/clients', c.company || c.name, 'Client', 'c:' + c.id]); });
-      ['invoices', 'quotations'].forEach((k) => db.all(k).forEach((d) => { if ((d.number + clientName(d)).toLowerCase().includes(q)) hits.push([`#/${k}/${d.id}`, `${d.number} — ${clientName(d)}`, k === 'invoices' ? 'Invoice' : 'Quotation']); }));
-      res.innerHTML = hits.slice(0, 20).map((h) => `<a class="pick" href="${h[0]}" ${h[3] ? `data-cl="${h[3].slice(2)}"` : ''}><span><b>${esc(h[1])}</b><small>${h[2]}</small></span></a>`).join('') || '<p style="color:var(--muted);padding:10px">No matches</p>';
+      NAV.forEach(([, pages]) => pages.forEach(([page, label]) => { if (canSee(page) && label.toLowerCase().includes(q)) hits.push(['#/' + page, label, 'Page']); }));
+      if (canSee('clients')) db.all('clients').forEach((c) => { if ((c.name + c.company + c.email).toLowerCase().includes(q)) hits.push(['#/clients', c.company || c.name, 'Client', c.id]); });
+      ['invoices', 'quotations'].filter(canSee).forEach((k) => db.all(k).forEach((d) => { if ((d.number + clientName(d)).toLowerCase().includes(q)) hits.push([`#/${k}/${d.id}`, `${d.number} - ${clientName(d)}`, k === 'invoices' ? 'Invoice' : 'Quotation']); }));
+      Object.entries(PAGE_COL).filter(([page]) => canSee(page) && !['clients', 'invoices', 'quotations', 'categories'].includes(page)).forEach(([page, col]) => {
+        const entry = NAV.flatMap(([, pages]) => pages).find(([k]) => k === page);
+        db.all(col).forEach((r) => { if (JSON.stringify(r).toLowerCase().includes(q)) hits.push(['#/' + page, r.ref || r.code || r.name || r.item || r.desc || 'Record', entry ? entry[1] : page]); });
+      });
+      res.innerHTML = hits.slice(0, 30).map((h) => `<a class="pick" href="${esc(h[0])}" ${h[3] ? `data-cl="${esc(h[3])}"` : ''}><span><b>${esc(h[1])}</b><small>${esc(h[2])}</small></span></a>`).join('') || '<p style="color:var(--muted);padding:10px">No matches</p>';
     });
     res.addEventListener('click', (e) => { const a = e.target.closest('a'); if (!a) return; closeModal(); if (a.dataset.cl) { e.preventDefault(); location.hash = '#/clients'; setTimeout(() => clientForm(db.get('clients', a.dataset.cl)), 50); } });
   }
@@ -1369,10 +1404,115 @@
     });
   }
 
+  /* ================= TRADING WORKSPACE ================= */
+  Object.assign(P, { categories: P.items, salesorders: P.doc, packages: P.stock, receipts: P.procurement, bills: P.expenses, documents: P.doc, adjustments: P.transfers });
+  Object.assign(SECTION_LABELS, { sales_orders: 'Sales orders', packages: 'Packages', purchase_receives: 'Purchase receives', bills: 'Bills', documents: 'Documents', stock_adjustments: 'Inventory adjustments' });
+  Object.assign(TONE, { Confirmed: 'Ordered', Packed: 'Pending', Shipped: 'In transit', Delivered: 'Paid', Unpaid: 'Pending', 'Pending inspection': 'Pending', 'Not shipped': 'Draft' });
+  const tradeDate = { name: 'date', label: 'Date', type: 'date', required: true, half: true };
+  const tradeRef = { name: 'ref', label: 'Reference', required: true, half: true };
+  const tradeNotes = { name: 'notes', label: 'Notes', type: 'textarea', rows: 3 };
+  const tradeItem = { name: 'item', label: 'Item / profile description', required: true, suggest: () => db.all('items').filter((i) => i.active !== false).map((i) => `${i.code} - ${i.name}`) };
+  const tradeQty = { name: 'qty', label: 'Quantity', type: 'number', required: true, min: 0.001, step: 'any', half: true };
+  const tradeUnit = { name: 'unit', label: 'Unit', type: 'select', options: ['pc', 'length', 'kg', 'ton', 'bundle', 'set'], half: true };
+  const tradeStatus = (options) => ({ name: 'status', label: 'Status', type: 'select', options, half: true });
+  const tradeSelect = (name, label, col, display, required = false) => ({ name, label, type: 'select', options: pick(col, display, 'Select ' + label.toLowerCase()), required, half: true });
+  Object.assign(FIELDS, {
+    stock_adjustments: [tradeRef, tradeDate, tradeSelect('stockId', 'Stock batch', 'stock', (r) => `${r.sku || r.item} / ${r.batch || 'No batch'} / ${nm('warehouses', r.warehouseId)}`, true),
+      { name: 'delta', label: 'Quantity adjustment (+ increase / - decrease)', type: 'number', required: true, step: 'any', half: true },
+      { name: 'reason', label: 'Reason', type: 'select', options: ['Stock count correction', 'Damaged goods', 'Loss / shrinkage', 'Opening balance correction', 'Other'], half: true }, tradeNotes],
+    sales_orders: [tradeRef, tradeDate, tradeSelect('clientId', 'Customer', 'clients', clientLabel, true),
+      tradeStatus(['Draft', 'Confirmed', 'Packed', 'Shipped', 'Completed', 'Cancelled']), tradeItem, tradeQty, tradeUnit,
+      { name: 'rate', label: 'Unit price', type: 'number', min: 0, step: 'any', required: true, half: true },
+      { name: 'expected', label: 'Expected dispatch', type: 'date', half: true }, tradeNotes],
+    packages: [tradeRef, tradeDate, tradeSelect('orderId', 'Sales order', 'sales_orders', (r) => `${r.ref} - ${nm('clients', r.clientId, clientLabel)}`, true),
+      tradeSelect('warehouseId', 'Warehouse', 'warehouses', (r) => r.name, true), tradeItem, tradeQty, tradeUnit,
+      { name: 'weight', label: 'Gross weight (kg)', type: 'number', min: 0, step: 'any', half: true },
+      tradeStatus(['Not shipped', 'Shipped', 'Delivered', 'Cancelled']),
+      tradeSelect('deliveryId', 'Shipment', 'deliveries', (r) => r.ref), tradeNotes],
+    purchase_receives: [tradeRef, tradeDate, tradeSelect('purchaseId', 'Purchase order', 'procurement', (r) => `${r.ref} - ${r.item}`, true),
+      tradeSelect('warehouseId', 'Warehouse', 'warehouses', (r) => r.name, true), tradeItem, tradeQty, tradeUnit,
+      { name: 'batch', label: 'Batch / bundle number', half: true }, tradeStatus(['Pending inspection', 'Accepted', 'Rejected']), tradeNotes],
+    bills: [tradeRef, tradeDate, tradeSelect('vendorId', 'Vendor', 'vendors', (r) => r.name, true),
+      tradeSelect('purchaseId', 'Purchase order', 'procurement', (r) => r.ref),
+      { name: 'desc', label: 'Description', required: true },
+      { name: 'amount', label: 'Bill total (including VAT)', type: 'number', min: 0.01, step: 'any', required: true, half: true },
+      { name: 'due', label: 'Due date', type: 'date', required: true, half: true },
+      tradeStatus(['Draft', 'Unpaid', 'Paid', 'Void']), tradeSelect('expenseId', 'Expense entry', 'expenses', (r) => `${r.desc} - ${moneyShort(r.amount)}`), tradeNotes],
+    documents: [tradeRef, tradeDate, { name: 'name', label: 'Document name', required: true },
+      { name: 'category', label: 'Type', type: 'select', options: ['Supplier invoice', 'Packing list', 'Delivery note', 'Certificate', 'Import / clearing', 'Contract', 'Other'], half: true },
+      { name: 'relatedRef', label: 'Related order / invoice reference', half: true },
+      { name: 'url', label: 'Document link (https://)', type: 'url', required: true, placeholder: 'https://...' }, tradeNotes],
+  });
+  Object.assign(DEF, {
+    stock_adjustments: () => ({ ref: nextRef('stock_adjustments', 'ADJ-'), date: today(), reason: 'Stock count correction' }),
+    sales_orders: () => ({ ref: nextRef('sales_orders', 'SO-'), date: today(), status: 'Draft', qty: 1, unit: 'pc', rate: 0 }),
+    packages: () => ({ ref: nextRef('packages', 'PKG-'), date: today(), status: 'Not shipped', qty: 1, unit: 'pc' }),
+    purchase_receives: () => ({ ref: nextRef('purchase_receives', 'GRN-'), date: today(), status: 'Pending inspection', qty: 1, unit: 'pc' }),
+    bills: () => ({ ref: nextRef('bills', 'BILL-'), date: today(), due: today(), status: 'Unpaid' }),
+    documents: () => ({ ref: nextRef('documents', 'DOC-'), date: today(), category: 'Supplier invoice' }),
+  });
+  Object.assign(TITLES, { sales_orders: 'sales order', packages: 'package', purchase_receives: 'purchase receive', bills: 'bill', documents: 'document', stock_adjustments: 'inventory adjustment' });
+  for (const col of ['sales_orders', 'packages', 'purchase_receives', 'bills', 'documents', 'stock_adjustments']) {
+    HOOK[col] = (d, previous) => {
+      d.ref = d.ref.trim();
+      if (db.all(col).some((r) => r.ref === d.ref && r.id !== (previous && previous.id))) throw new Error('This reference already exists. Enter a unique reference.');
+      if (col === 'documents' && !/^https:\/\//i.test(d.url)) throw new Error('Use a secure https:// document link.');
+      if (col === 'stock_adjustments' && !d.delta) throw new Error('Enter a non-zero adjustment quantity.');
+    };
+  }
+  const refColumn = { label: 'Reference', get: (r) => r.ref };
+  const dateColumn = { label: 'Date', get: (r) => fmtD(r.date) };
+  const statusColumn = { label: 'Status', html: true, get: (r) => chip(TONE[r.status] || 'Draft', r.status) };
+  const qtyColumn = { label: 'Quantity', r: true, get: (r) => `${num(r.qty)} ${r.unit || 'pc'}` };
+  const tradeIntro = (text, links = []) => `<div class="module-intro"><p>${esc(text)}</p><div>${links.filter(([page]) => canSee(page)).map(([page, label]) => `<a href="#/${page}">${esc(label)} &rarr;</a>`).join('')}</div></div>`;
+  PAGES.adjustments = () => tablePage({ key: 'adj', title: 'Inventory adjustments', col: 'stock_adjustments', addLabel: 'New adjustment',
+    extraTop: tradeIntro('Record stock count discrepancies and their reasons. Reconcile the batch quantity in Stock & batches after approval; this register does not change stock automatically.', [['stock', 'Stock & batches']]),
+    columns: [refColumn, dateColumn, { label: 'Stock batch', get: (r) => nm('stock', r.stockId, (b) => `${b.item} / ${b.batch || '-'}`) },
+      { label: 'Quantity adjustment', r: true, get: (r) => (r.delta > 0 ? '+' : '') + num(r.delta) }, { label: 'Reason', get: (r) => r.reason }] });
+  PAGES.salesorders = () => {
+    const rows = db.all('sales_orders');
+    tablePage({ key: 'so', title: 'Sales orders', col: 'sales_orders', addLabel: 'New sales order',
+      extraTop: tradeIntro('Track customer orders for profiles, materials and procurement supplies.', [['quotations', 'Quotations'], ['packages', 'Packages'], ['invoices', 'Invoices']]) +
+        kpiRow([['All orders', rows.length], ['To fulfil', rows.filter((r) => ['Confirmed', 'Packed'].includes(r.status)).length], ['Open order value', moneyShort(sum(rows.filter((r) => !['Cancelled', 'Completed'].includes(r.status)), (r) => r.qty * r.rate))]]),
+      columns: [refColumn, dateColumn, { label: 'Customer', get: (r) => nm('clients', r.clientId, clientLabel) }, { label: 'Item', get: (r) => r.item }, qtyColumn,
+        { label: 'Order value', r: true, get: (r) => money(r.qty * r.rate) }, statusColumn] });
+  };
+  PAGES.packages = () => {
+    const rows = db.all('packages');
+    tablePage({ key: 'pkg', title: 'Packages', col: 'packages', addLabel: 'New package',
+      extraTop: tradeIntro('Prepare bundles and packages against customer sales orders, then link them to a shipment.', [['salesorders', 'Sales orders'], ['deliveries', 'Shipments']]) +
+        `<div class="fulfilment-flow"><span>Confirmed order</span><span>Package prepared</span><span>Shipped</span><span>Delivered</span></div>` +
+        kpiRow([['Packages', rows.length], ['Awaiting shipment', rows.filter((r) => r.status === 'Not shipped').length], ['Shipped', rows.filter((r) => r.status === 'Shipped').length]]),
+      columns: [refColumn, dateColumn, { label: 'Sales order', get: (r) => nm('sales_orders', r.orderId, 'ref') }, { label: 'Warehouse', get: (r) => nm('warehouses', r.warehouseId) }, { label: 'Contents', get: (r) => r.item }, qtyColumn, statusColumn] });
+  };
+  PAGES.receipts = () => tablePage({ key: 'grn', title: 'Purchase receives', col: 'purchase_receives', addLabel: 'New purchase receive',
+    extraTop: tradeIntro('Record goods received and inspection results. Update Stock & batches after accepting a receipt.', [['procurement', 'Purchase orders'], ['stock', 'Stock & batches']]),
+    columns: [refColumn, dateColumn, { label: 'Purchase order', get: (r) => nm('procurement', r.purchaseId, 'ref') }, { label: 'Warehouse', get: (r) => nm('warehouses', r.warehouseId) }, { label: 'Item', get: (r) => r.item }, qtyColumn, statusColumn] });
+  PAGES.bills = () => {
+    const rows = db.all('bills'), unpaid = rows.filter((r) => r.status === 'Unpaid');
+    tablePage({ key: 'bill', title: 'Bills', col: 'bills', addLabel: 'New bill',
+      extraTop: tradeIntro('Track supplier bills and link each bill to an expense entry for financial reporting.', [['vendors', 'Vendors'], ['expenses', 'Expenses']]) +
+        kpiRow([['Outstanding', moneyShort(sum(unpaid, (r) => r.amount))], ['Overdue', moneyShort(sum(unpaid.filter((r) => r.due < today()), (r) => r.amount))], ['Bills', rows.length]]),
+      columns: [refColumn, dateColumn, { label: 'Vendor', get: (r) => nm('vendors', r.vendorId) }, { label: 'Due date', get: (r) => fmtD(r.due) },
+        { label: 'Amount', r: true, get: (r) => money(r.amount) }, { ...statusColumn, get: (r) => r.status === 'Unpaid' && r.due < today() ? chip('Overdue') : statusColumn.get(r) }] });
+  };
+  PAGES.documents = () => tablePage({ key: 'docs', title: 'Documents', col: 'documents', addLabel: 'Add document',
+    extraTop: tradeIntro('Keep links to supplier invoices, packing lists, certificates and delivery notes together.'),
+    columns: [refColumn, dateColumn, { label: 'Name', get: (r) => r.name }, { label: 'Type', get: (r) => r.category }, { label: 'Related reference', get: (r) => r.relatedRef || '-' },
+      { label: 'File', html: true, get: (r) => /^https:\/\//i.test(r.url || '') ? `<a class="document-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" data-stop>Open document &nearr;</a>` : '-' }] });
+  PAGES.categories = () => {
+    const all = db.all('items'), cats = [...new Set(all.map((i) => i.category || 'Other profiles'))].sort();
+    main.innerHTML = `<div class="page">${head('Item categories')}${tradeIntro('Browse aluminium systems, profiles and accessories by category.', [['items', 'All items']])}<div class="category-grid">${cats.map((cat) => {
+      const rows = all.filter((i) => (i.category || 'Other profiles') === cat);
+      return `<button class="category-card" data-category="${esc(cat)}">${ic('items')}<strong>${esc(cat)}</strong><span>${rows.length} item${rows.length === 1 ? '' : 's'}</span><small>${esc([...new Set(rows.map((r) => r.brand).filter(Boolean))].join(' / ') || 'Product catalogue')}</small></button>`;
+    }).join('') || '<p class="empty">Add or import items to build your category catalogue.</p>'}</div></div>`;
+  };
+
   /* ---------- module clicks ---------- */
   function moduleClick(e) {
     const t = e.target; let x;
     if (t.closest('[data-stop]')) return true;
+    if ((x = t.closest('[data-category]'))) { itemCat = x.dataset.category; itemBrand = 'All'; location.hash = '#/items'; return true; }
     if ((x = t.closest('[data-adv]'))) { advanceDeal(x.dataset.adv); return true; }
     if ((x = t.closest('[data-rtab]'))) { rTab = x.dataset.rtab; PAGES.returns(); return true; }
     if ((x = t.closest('[data-mark]'))) { const [eid, st] = x.dataset.mark.split('|'); markAttendance(eid, st); return true; }

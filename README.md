@@ -43,13 +43,37 @@ Run `supabase/004_items.sql` in the SQL Editor (after 003). It adds the Items se
 
 ## Admin modules
 
+### Trading workspace update
+
+The admin now uses a dark, collapsible sidebar inspired by the Zoho reference screenshots, with GORPAT's orange branding. Groups are Items, Inventory, Sales, Purchases, Financials, and HR & payroll, with Documents and Account & settings below. The header searches accessible pages and business records; press `/` to open search. Desktop invoices and quotations use table views, with compact cards and a menu on phones.
+
+Run **`supabase/005_trading_workspace.sql` after migration 004** before using the new record forms in production. This migration has been prepared in the repository; it is not applied automatically by the website. It extends the existing records constraint and per-section access rules without changing current staff grants. The head admin can then grant View or Edit for the new sections.
+
+New pages:
+
+| Page | Purpose |
+|---|---|
+| Item categories | Browse aluminium profiles by category and brand, then open the filtered catalogue |
+| Inventory adjustments | Record signed count discrepancies against a stock batch, with a reason |
+| Sales orders | Track an item or profile order, customer, quantity, unit, price and dispatch date |
+| Packages | Link packed bundles, quantities and weight to a sales order, warehouse and shipment |
+| Purchase receives | Record goods received against a purchase order, warehouse and inspection status |
+| Bills | Register supplier bills, due dates, status and the corresponding expense entry |
+| Documents | Register secure links to invoices, packing lists, certificates and other documents |
+
+These are operational registers. Receipts and adjustments do not automatically change stock quantities; reconcile accepted quantities in Stock & batches. Bills do not automatically post expenses or make payments; link the corresponding expense to avoid duplicate financial entries. Documents stores links, not uploaded files. Sales orders currently track one item or grouped description per record; quotations and invoices retain their existing multiple-line editors.
+
+Validation: `node --test tests/trading-workspace.test.cjs` checks the new access sections, lookup permissions, restricted accounts, database constraint coverage and currency symbols. Browser checks can use the existing ignored local preview at `admin/_preview.html`; it uses demo responses, not live database writes.
+
 The admin sidebar is grouped into:
 
-- **Sales & CRM**: Clients (and website enquiries), Pipeline (deal board by stage), Quotations, Invoices, Returns & credit notes (applied credit notes reduce the invoice balance), Payments
-- **Procurement & logistics**: Procurement, Vendors, Warehouses (capacity and how full each site is), Stock & batches (sorted by expiry), Transfers, Deliveries (with proof of delivery), Drivers & routes
-- **Financials**: Expenses (with optional input VAT), P&L statement, Cash flow, VAT summary, Cost ledger (unit-cost changes in Stock & batches are logged automatically), Reports
-- **HR & payroll**: Staff, Attendance (daily marking), Payroll (monthly runs; marking a run as paid logs a salary expense)
-- **Admin**: Account (shows your account type; head admin also gets Business settings and Admins: approvals, per-section access, starting cash balance, payroll deduction %)
+- **Items**: All items, Item categories
+- **Inventory**: Stock & batches, Warehouses, Inventory adjustments, Transfer orders, Packages, Shipments & deliveries, Drivers & routes
+- **Sales**: Customers & enquiries, Sales pipeline, Quotations, Sales orders, Invoices, Payments received, Returns & credit notes
+- **Purchases**: Vendors, Purchase orders, Purchase receives, Bills
+- **Financials**: Expenses, P&L statement, Cash flow, VAT summary, Cost ledger, Reports
+- **HR & payroll**: Staff, Attendance, Payroll
+- **Documents** and **Account & settings**: document register, profile, business settings and admin access
 
 Run `supabase/003_operations_modules.sql` in the SQL Editor (after 002) to enable these modules. Every module is a section in the access editor (No access / View / Edit).
 

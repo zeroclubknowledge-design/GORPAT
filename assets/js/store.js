@@ -25,13 +25,13 @@
   };
   // Mirror of can_read / can_write in supabase/schema.sql — used only to shape the UI.
   const COLS = ['clients', 'vendors', 'invoices', 'quotations', 'procurement', 'payments', 'expenses', 'enquiries',
-    'deals', 'returns', 'credit_notes', 'warehouses', 'stock', 'transfers', 'deliveries', 'drivers', 'cost_ledger', 'employees', 'attendance', 'payroll', 'items'];
+    'deals', 'returns', 'credit_notes', 'warehouses', 'stock', 'transfers', 'deliveries', 'drivers', 'cost_ledger', 'employees', 'attendance', 'payroll', 'items', 'sales_orders', 'packages', 'purchase_receives', 'bills', 'documents', 'stock_adjustments'];
   // Mirror of can_read / can_write in supabase/002_head_admin_access.sql — shapes the UI only;
   // the database enforces the real rules.
   // access sections, in the order the head admin sees them (mirror of supabase/003_operations_modules.sql)
   const SECTIONS = ['items', 'clients', 'enquiries', 'deals', 'quotations', 'invoices', 'returns', 'payments',
     'procurement', 'vendors', 'warehouses', 'stock', 'transfers', 'deliveries', 'drivers',
-    'expenses', 'cost_ledger', 'reports', 'employees', 'attendance', 'payroll'];
+    'expenses', 'cost_ledger', 'reports', 'employees', 'attendance', 'payroll', 'sales_orders', 'packages', 'purchase_receives', 'bills', 'documents', 'stock_adjustments'];
   const secOf = (c) => (c === 'credit_notes' ? 'returns' : c);
   function permsFor(me) {
     if (!me) return NONE;
@@ -42,15 +42,19 @@
     const lvl = (k) => ({ edit: 2, view: 1 }[a[k]] || 0);
     const any = (...ks) => Math.max(...ks.map(lvl)) >= 1;
     const read = COLS.filter((c) => lvl(secOf(c)) >= 1
-      || (c === 'clients' && any('invoices', 'quotations', 'procurement', 'payments', 'returns', 'deliveries', 'deals'))
-      || (c === 'vendors' && any('procurement', 'expenses', 'stock', 'cost_ledger'))
+      || (c === 'clients' && any('invoices', 'quotations', 'procurement', 'payments', 'returns', 'deliveries', 'deals', 'sales_orders', 'packages'))
+      || (c === 'vendors' && any('procurement', 'expenses', 'stock', 'cost_ledger', 'bills'))
       || ((c === 'invoices' || c === 'credit_notes') && any('invoices', 'payments', 'reports', 'returns', 'deliveries'))
       || (['payments', 'expenses', 'procurement', 'payroll'].includes(c) && any('reports'))
-      || (c === 'warehouses' && any('stock', 'transfers'))
-      || (c === 'stock' && any('warehouses'))
+      || (c === 'warehouses' && any('stock', 'transfers', 'packages', 'purchase_receives', 'stock_adjustments'))
+      || (c === 'stock' && any('warehouses', 'stock_adjustments'))
       || (c === 'drivers' && any('deliveries'))
       || (c === 'employees' && any('attendance', 'payroll'))
-      || (c === 'items' && any('quotations', 'invoices', 'procurement', 'stock', 'transfers')));
+      || (c === 'items' && any('quotations', 'invoices', 'procurement', 'stock', 'transfers', 'sales_orders', 'packages', 'purchase_receives'))
+      || (c === 'sales_orders' && any('packages'))
+      || (c === 'deliveries' && any('packages'))
+      || (c === 'procurement' && any('purchase_receives', 'bills'))
+      || (c === 'expenses' && any('bills')));
     return { read, write: COLS.filter((c) => lvl(secOf(c)) === 2), reports: lvl('reports') >= 1, settings: false, head: false };
   }
   const ROLES = {
