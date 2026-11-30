@@ -118,6 +118,22 @@
   }
 
   /* ---------------- shell ---------------- */
+  const STOCK_CATEGORIES = [
+    ['aluminium-materials', 'Aluminium materials'],
+    ['accessories', 'Accessories'],
+    ['cladding-partition-boards', 'Cladding / partition boards'],
+    ['wall-decorative-boards-panels', 'Wall decorative boards & panels'],
+    ['wrought-iron', 'Wrought iron'],
+    ['electrical-electronic-items', 'Electrical / electronic items'],
+  ];
+  const stockCategoryKey = () => location.hash.split('/')[2] || 'all';
+  const stockCategoryLabel = (r) => STOCK_CATEGORIES.some(([, label]) => label === r.category) ? r.category : 'Uncategorised';
+  const stockCategoryOptions = () => [['all', 'All stock'], ...STOCK_CATEGORIES, ['uncategorised', 'Uncategorised']];
+  const stockCategoryRows = (key) => db.all('stock').filter((r) => key === 'all' || stockCategoryLabel(r) === (stockCategoryOptions().find(([k]) => k === key) || [])[1]);
+  function stockNav(active) {
+    const selected = stockCategoryKey();
+    return `<details class="stock-nav" ${active === 'stock' ? 'open' : ''}><summary>${ic('stock')}<span>Stock &amp; batches</span>${ic('chevR', 'i nav-chevron')}</summary><div class="stock-nav-categories">${stockCategoryOptions().map(([key, label]) => `<a href="#/stock${key === 'all' ? '' : '/' + key}" class="${active === 'stock' && selected === key ? 'active' : ''}" ${active === 'stock' && selected === key ? 'aria-current="page"' : ''}><span>${esc(label)}</span><small>${stockCategoryRows(key).length}</small></a>`).join('')}</div></details>`;
+  }
   const NAV = [
     ['', [['overview', 'Home']]],
     ['Items', [['items', 'All items'], ['categories', 'Item categories']]],
@@ -139,7 +155,7 @@
     $('#sideNav').innerHTML = NAV.map(([g, items], i) => {
       const vis = items.filter(([k]) => canSee(k));
       if (!vis.length) return '';
-      const links = vis.map(([k, l]) => `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''} title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
+      const links = vis.map(([k, l]) => k === 'stock' ? stockNav(active) : `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''} title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
       if (!g) return links;
       const expanded = !navClosed.has(g) && (navOpen.has(g) || vis.some(([k]) => k === active));
       return `<section class="nav-section"><button class="nav-toggle" data-nav-group="${esc(g)}" aria-expanded="${expanded}" aria-controls="nav-${i}">${ic(vis[0][0])}<span>${esc(g)}</span>${ic('chevR', 'i nav-chevron')}</button><div class="nav-children" id="nav-${i}" ${expanded ? '' : 'hidden'}>${links}</div></section>`;
@@ -496,6 +512,7 @@
       { name: 'amount', label: 'Amount', type: 'number', min: 0, step: 'any', required: true, half: true }, { name: 'date', label: 'Date', type: 'date', half: true }],
   };
   function editRecord(col, id) {
+    if (col === 'stock' && ((id && db.get('stock', id) || {}).category === 'Aluminium materials' || !id && stockCategoryKey() === 'aluminium-materials')) return aluminiumStockForm(id ? db.get('stock', id) : {});
     if (col === 'clients') return clientForm(id ? db.get('clients', id) : {});
     if (col === 'payments') return paymentForm(id ? db.get('payments', id) : {});
     if (col === 'enquiries') return enquiryModal(id);
@@ -503,10 +520,13 @@
     const rec = id ? db.get(col, id) : (DEF[col] ? DEF[col]() : { date: today(), status: 'Sourcing', ref: col === 'procurement' ? 'PO-' + (1000 + db.all('procurement').length + 1) : '' });
     if (id && !rec) return;
     if (!GT.can('write', col)) return viewRecord(col, rec);
-    formModal((id ? 'Edit ' : 'New ') + (TITLES[col] || { vendors: 'vendor', procurement: 'procurement order', expenses: 'expense' }[col]), FIELDS[col], rec, (d) => {
+    const recordModal = formModal((id ? 'Edit ' : 'New ') + (TITLES[col] || { vendors: 'vendor', procurement: 'procurement order', expenses: 'expense' }[col]), FIELDS[col], rec, (d) => {
       if (HOOK[col]) HOOK[col](d, id ? db.get(col, id) : null);
       if (id) db.update(col, id, d); else db.insert(col, d); toast('Saved'); route();
     }, id ? { onDelete: () => { db.remove(col, id); route(); } } : {});
+    if (col === 'stock') $('[name=category]', recordModal).addEventListener('change', (e) => {
+      if (e.target.value === 'Aluminium materials') aluminiumStockForm({ ...rec, ...Object.fromEntries(new FormData($('form', recordModal))) });
+    });
   }
 
   // read-only view for admins who can see but not edit a section
@@ -893,6 +913,7 @@
       { name: 'type', label: 'Type', type: 'select', options: ['Ambient', 'Chilled', 'Bonded', 'Open yard'], half: true }, { name: 'manager', label: 'Manager', half: true },
       { name: 'capacity', label: 'Capacity', type: 'number', min: 0, half: true }, { name: 'unit', label: 'Unit (pallets, crates, units…)', half: true }],
     stock: [{ name: 'item', label: 'Item', required: true, suggest: () => db.all('items').map((i) => `${i.code} — ${i.name}`) }, { name: 'sku', label: 'SKU / code', half: true }, { name: 'batch', label: 'Batch no.', half: true },
+      { name: 'category', label: 'Stock category', type: 'select', required: true, options: () => [['', 'Select stock category'], ...STOCK_CATEGORIES.map(([, label]) => [label, label])] },
       { name: 'warehouseId', label: 'Warehouse', type: 'select', options: pick('warehouses', (w) => w.name), half: true },
       { name: 'vendorId', label: 'Supplier', type: 'select', options: pick('vendors', (v) => v.name), half: true },
       { name: 'qty', label: 'Quantity on hand', type: 'number', min: 0, step: 'any', half: true }, { name: 'unitCost', label: 'Unit cost', type: 'number', min: 0, step: 'any', half: true },
@@ -933,7 +954,7 @@
     returns: () => ({ ref: nextRef('returns', 'RT-'), date: today(), status: 'Pending', reason: 'Damaged in transit', qty: 1 }),
     credit_notes: () => ({ ref: nextRef('credit_notes', 'CN-', 4), date: today(), status: 'Draft' }),
     warehouses: () => ({ type: 'Ambient', unit: 'units' }),
-    stock: () => ({ received: today() }),
+    stock: () => ({ received: today(), category: (STOCK_CATEGORIES.find(([key]) => key === stockCategoryKey()) || [])[1] || '' }),
     transfers: () => ({ ref: nextRef('transfers', 'TR-'), date: today(), status: 'Planned' }),
     deliveries: () => ({ ref: nextRef('deliveries', 'DEL-'), status: 'Scheduled', dispatched: localNow() }),
     drivers: () => ({ status: 'Available' }),
@@ -1016,13 +1037,119 @@
         <dl class="tile-stats"><div><dt>Capacity</dt><dd class="tnum">${Number(w.capacity) ? num(w.capacity) + ' ' + esc(w.unit || '') : '—'}</dd></div><div><dt>On hand</dt><dd class="tnum">${num(oh)} ${esc(w.unit || '')}</dd></div></dl></article>`; }).join('') || '<div class="empty">No warehouses yet.</div>'}</div>
     </div>${fab('NEW WAREHOUSE', 'add-warehouses')}`;
   };
+  function aluminiumStockPage() {
+    const rows = stockCategoryRows('aluminium-materials').slice().sort((a, b) => String(a.sku || '').localeCompare(String(b.sku || ''), undefined, { numeric: true }));
+    const catalogue = db.all('items'), details = rows.map((r) => GT_ALUMINIUM.metrics(r, catalogue));
+    const totalTons = sum(details, (m) => m.tons), value = sum(details, (m) => m.value), pieces = sum(details, (m) => m.qty);
+    const missingWeight = details.filter((m) => m.tons == null).length, missingPrice = details.filter((m) => m.qty > 0 && m.price == null).length;
+    const rates = [...new Set(details.map((m) => m.price).filter((p) => p != null))];
+    const canW = GT.can('write', 'stock');
+    const edit = (action, label) => canW ? `<button class="al-kpi-edit" data-al-price="${action}" ${rows.length ? '' : 'disabled'}>${ic('pen')}<span>${label}</span></button>` : '';
+    const cards = `<div class="aluminium-kpis">
+      <div class="kpi accent"><small>Stock value</small><b class="tnum">${moneyShort(value)}</b><span>Quantity in tons &times; price per ton</span>${edit('value', 'Edit valuation')}</div>
+      <div class="kpi"><small>Total tons in stock</small><b class="tnum">${dec(totalTons, 4)}</b><span>Metric tons (1,000 kg)</span></div>
+      <div class="kpi"><small>Unit price per ton</small><b class="tnum">${rates.length === 1 ? moneyShort(rates[0]) : rates.length ? 'Varies' : '\u2014'}</b><span>${rates.length > 1 ? 'Individual prices per profile' : 'Aluminium valuation rate'}</span>${edit('price', 'Edit price per ton')}</div>
+      <div class="kpi"><small>Total pieces / lengths</small><b class="tnum">${num(pieces)}</b><span>${details.filter((m) => m.needsReorder).length} batch(es) at reorder level</span></div>
+      <div class="kpi"><small>Damaged pieces</small><b class="tnum">${num(sum(details, (m) => m.damaged))}</b><span>Included in pieces on hand</span></div>
+    </div>`;
+    const m = (r) => GT_ALUMINIUM.metrics(r, catalogue);
+    tablePage({ key: 'aluminium', title: 'Aluminium materials', col: 'stock', rows, addLabel: 'ADD ALUMINIUM STOCK',
+      extraTop: `<p class="page-sub">Aluminium profiles &middot; dimensions, piece counts and tonnage valuation</p>${cards}${missingWeight || missingPrice ? `<p class="al-data-notice">${missingWeight ? `${missingWeight} batch(es) need weight or pieces per ton to calculate tonnage. ` : ''}${missingPrice ? `${missingPrice} batch(es) need a price per ton. ` : ''}Totals include the values currently available.</p>` : ''}`,
+      tabs: '<a class="ghost" href="#/stock">All stock</a>',
+      columns: [
+        { label: 'S/N', get: (r) => rows.indexOf(r) + 1 }, { label: 'Code', get: (r) => m(r).code || '-' },
+        { label: 'Brand', get: (r) => m(r).brand || '-' }, { label: 'Gauge (mm)', r: true, get: (r) => dec(m(r).gauge, 2) },
+        { label: 'Name', get: (r) => m(r).name }, { label: 'Length (m)', r: true, get: (r) => dec(m(r).length, 2) },
+        { label: 'Wt/pc (kg)', r: true, get: (r) => dec(m(r).weight, 4) }, { label: 'Pcs/ton', r: true, get: (r) => dec(m(r).pcsPerTon, 2) },
+        { label: 'Qty (pcs)', r: true, get: (r) => num(m(r).qty) }, { label: 'Qty (tons)', r: true, get: (r) => dec(m(r).tons, 4) },
+        { label: 'Price/ton', r: true, get: (r) => m(r).price == null ? '-' : money(m(r).price) },
+        { label: 'Stock value', r: true, get: (r) => m(r).value == null ? '-' : money(m(r).value) },
+        { label: 'Remark', get: (r) => r.notes || '-' },
+      ] });
+    $('.page', main).classList.add('aluminium-page');
+    $('.table-wrap', main).classList.add('aluminium-table');
+  }
+  function aluminiumPriceModal(mode) {
+    if (!GT.can('write', 'stock')) return;
+    const rows = stockCategoryRows('aluminium-materials'), catalogue = db.all('items');
+    const metrics = rows.map((r) => GT_ALUMINIUM.metrics(r, catalogue));
+    if (!rows.length) return toast('Add an aluminium stock batch first.');
+    if (metrics.some((m) => !m.tonsPerPiece)) return toast('Add weight or pieces per ton to every aluminium batch before repricing.');
+    const tons = sum(metrics, (m) => m.tons), value = sum(metrics, (m) => m.value);
+    if (mode === 'value' && tons <= 0) return toast('A positive stock tonnage is needed to edit the valuation.');
+    const label = mode === 'value' ? 'Total stock value' : 'Unit price per ton';
+    const dlg = formModal(mode === 'value' ? 'Edit aluminium stock valuation' : 'Edit aluminium price per ton',
+      [{ name: 'amount', label, type: 'number', min: 0, step: 'any', required: true }],
+      { amount: mode === 'value' ? value : (metrics[0].price ?? '') }, (d) => {
+        const price = mode === 'value' ? d.amount / tons : d.amount;
+        const patches = rows.map((r) => [r, GT_ALUMINIUM.reprice(r, price, catalogue)]);
+        patches.forEach(([r, patch]) => { HOOK.stock({ ...r, ...patch }, r); db.update('stock', r.id, patch); });
+        toast('Aluminium valuation updated'); route();
+      });
+    $('form', dlg).insertAdjacentHTML('afterbegin', `<p class="page-sub">Applies one price per ton to all ${rows.length} aluminium batch(es). ${mode === 'value' ? 'The price is calculated as total value divided by total tons.' : 'Stock value is recalculated from tonnage.'}</p>`);
+  }
+  function aluminiumStockForm(rec = {}) {
+    const catalogue = db.all('items'), p = GT_ALUMINIUM.metrics(rec, catalogue);
+    const rows = stockCategoryRows('aluminium-materials'), rates = [...new Set(rows.map((r) => GT_ALUMINIUM.metrics(r, catalogue).price).filter((v) => v != null))];
+    const record = { ...rec, sku: p.code, item: p.name, brand: p.brand || '', gauge: p.gauge ?? '', length: p.length ?? '', weight: p.weight ?? '', pcsPerTon: p.pcsPerTon ?? '',
+      qty: rec.qty ?? 0, damagedQty: rec.damagedQty ?? 0, unitPricePerTon: p.price ?? (rates.length === 1 ? rates[0] : ''), received: rec.received || today() };
+    const fields = [
+      { name: 'itemId', label: 'Catalogue profile (optional)', type: 'select', options: () => [['', 'Enter profile manually'], ...catalogue.filter((i) => i.active !== false).map((i) => [i.id, `${i.code} / ${i.brand || '-'} / ${i.gauge ?? '-'}mm / ${i.name}`])] },
+      { name: 'sku', label: 'Code', required: true, half: true }, { name: 'brand', label: 'Brand', half: true },
+      { name: 'item', label: 'Name / description', required: true },
+      { name: 'gauge', label: 'Gauge (mm)', type: 'number', min: 0, step: 'any', nullable: true, half: true },
+      { name: 'length', label: 'Length (m)', type: 'number', min: 0, step: 'any', nullable: true, half: true },
+      { name: 'weight', label: 'Weight per piece (kg)', type: 'number', min: 0, step: 'any', nullable: true, half: true },
+      { name: 'pcsPerTon', label: 'Pieces per ton (if supplied)', type: 'number', min: 0, step: 'any', nullable: true, half: true },
+      { name: 'qty', label: 'Quantity on hand (pieces / lengths)', type: 'number', required: true, min: 0, step: 1, half: true },
+      { name: 'unitPricePerTon', label: 'Unit price per ton', type: 'number', required: true, min: 0, step: 'any', half: true },
+      { name: 'damagedQty', label: 'Damaged pieces (included in quantity)', type: 'number', min: 0, step: 1, half: true },
+      { name: 'reorderLevel', label: 'Reorder level (pieces)', type: 'number', min: 0, step: 1, nullable: true, half: true },
+      { name: 'warehouseId', label: 'Warehouse', type: 'select', options: pick('warehouses', (w) => w.name), half: true },
+      { name: 'vendorId', label: 'Supplier', type: 'select', options: pick('vendors', (v) => v.name), half: true },
+      { name: 'batch', label: 'Batch / bundle reference', half: true }, { name: 'received', label: 'Received', type: 'date', half: true },
+      { name: 'notes', label: 'Remark', type: 'textarea', rows: 2 },
+    ];
+    if (!GT.can('write', 'stock')) {
+      return modal('Aluminium stock details', `<dl class="view-list">${fields.filter((f) => f.name !== 'itemId').map((f) => {
+        const v = f.name === 'warehouseId' ? nm('warehouses', record.warehouseId) : f.name === 'vendorId' ? nm('vendors', record.vendorId) : record[f.name];
+        return `<dt>${esc(f.label)}</dt><dd>${esc(v ?? '-')}</dd>`;
+      }).join('')}<dt>Quantity (tons)</dt><dd>${dec(p.tons, 4)}</dd><dt>Stock value</dt><dd>${p.value == null ? '-' : money(p.value)}</dd></dl><div class="modal-foot"><button class="ghost" data-close>Close</button></div>`);
+    }
+    const dlg = formModal(rec.id ? 'Edit aluminium stock' : 'Add aluminium stock', fields, record, (d) => {
+      if (d.damagedQty > d.qty) throw new Error('Damaged pieces cannot exceed the quantity on hand.');
+      if (!(d.weight > 0 || d.pcsPerTon > 0)) throw new Error('Enter weight per piece or pieces per ton to calculate tonnage.');
+      d.category = 'Aluminium materials';
+      Object.assign(d, GT_ALUMINIUM.reprice(d, d.unitPricePerTon, catalogue));
+      HOOK.stock(d, rec.id ? db.get('stock', rec.id) : null);
+      if (rec.id) db.update('stock', rec.id, d); else db.insert('stock', d);
+      toast('Aluminium stock saved'); route();
+    }, rec.id ? { onDelete: () => { db.remove('stock', rec.id); route(); } } : {});
+    dlg.classList.add('wide', 'aluminium-form');
+    const form = $('form', dlg);
+    $('.modal-foot', dlg).insertAdjacentHTML('beforebegin', '<div class="al-calculation" aria-live="polite"></div>');
+    const preview = () => {
+      const d = Object.fromEntries(new FormData(form));
+      const v = GT_ALUMINIUM.metrics(d, catalogue);
+      $('.al-calculation', dlg).innerHTML = `<div><small>Quantity in tons</small><b>${dec(v.tons, 4)}</b></div><div><small>Stock value</small><b>${v.value == null ? '-' : money(v.value)}</b></div><p>Tons = pieces &times; weight per piece &divide; 1,000; if weight is unavailable, pieces &divide; pieces per ton. Value = tons &times; price per ton.</p>`;
+    };
+    $('[name=itemId]', dlg).addEventListener('change', (e) => {
+      const item = catalogue.find((i) => i.id === e.target.value); if (!item) return;
+      for (const [name, value] of Object.entries({ sku: item.code, item: item.name, brand: item.brand, gauge: item.gauge, length: item.length, weight: item.weight, pcsPerTon: item.pcsPerTon })) $('[name=' + name + ']', dlg).value = value ?? '';
+      preview();
+    });
+    form.addEventListener('input', preview); form.addEventListener('change', preview); preview();
+  }
   PAGES.stock = function () {
-    const rows = db.all('stock').slice().sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
+    const key = stockCategoryOptions().some(([k]) => k === stockCategoryKey()) ? stockCategoryKey() : 'all';
+    if (key === 'aluminium-materials') return aluminiumStockPage();
+    const rows = stockCategoryRows(key).slice().sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
     const soon = rows.filter((s) => batchState(s) === 'Expiring soon').length, gone = rows.filter((s) => batchState(s) === 'Expired').length;
     tablePage({ key: 'st', title: 'Stock & batches', col: 'stock', rows, addLabel: 'ADD BATCH',
+      tabs: `<label class="stock-category-filter">Stock category<select data-stock-category aria-label="Filter by stock category">${stockCategoryOptions().map(([k, label]) => `<option value="${k}" ${key === k ? 'selected' : ''}>${esc(label)} (${stockCategoryRows(k).length})</option>`).join('')}</select></label>`,
       extraTop: subhead('Sorted by expiry date, soonest first, so the oldest stock goes out first. Changing a unit cost is logged in the Cost ledger.')
         + kpiRow([['Stock value', moneyShort(sum(rows, (s) => (s.qty || 0) * (s.unitCost || 0))), `${rows.length} batch${rows.length === 1 ? '' : 'es'}`, true], ['Expiring within 14 days', soon], ['Expired', gone], ['Warehouses', db.all('warehouses').length]]),
-      columns: [{ label: 'Item', get: (r) => r.item }, { label: 'Warehouse', get: (r) => nm('warehouses', r.warehouseId) }, { label: 'Batch', get: (r) => r.batch || '—' },
+      columns: [{ label: 'Item', get: (r) => r.item }, { label: 'Category', get: stockCategoryLabel }, { label: 'Warehouse', get: (r) => nm('warehouses', r.warehouseId) }, { label: 'Batch', get: (r) => r.batch || '-' },
         { label: 'Expiry', get: (r) => (r.expiry ? fmtD(r.expiry) : '—') }, { label: 'Qty', r: true, get: (r) => num(r.qty) }, { label: 'Unit cost', r: true, get: (r) => money(r.unitCost) },
         { label: 'Value', r: true, get: (r) => money((r.qty || 0) * (r.unitCost || 0)) }, { label: 'Status', html: true, get: (r) => sc(batchState(r)) }] });
   };
@@ -1512,6 +1639,7 @@
   function moduleClick(e) {
     const t = e.target; let x;
     if (t.closest('[data-stop]')) return true;
+    if ((x = t.closest('[data-al-price]'))) { aluminiumPriceModal(x.dataset.alPrice); return true; }
     if ((x = t.closest('[data-category]'))) { itemCat = x.dataset.category; itemBrand = 'All'; location.hash = '#/items'; return true; }
     if ((x = t.closest('[data-adv]'))) { advanceDeal(x.dataset.adv); return true; }
     if ((x = t.closest('[data-rtab]'))) { rTab = x.dataset.rtab; PAGES.returns(); return true; }
@@ -1528,7 +1656,10 @@
     if (t.closest('[data-act="import-items"]')) { importItemsModal(); return true; }
     return false;
   }
-  main.addEventListener('change', (e) => { if (e.target.matches('[data-attdate]') && e.target.value) { attDate = e.target.value; PAGES.attendance(); } });
+  main.addEventListener('change', (e) => {
+    if (e.target.matches('[data-stock-category]')) location.hash = '#/stock' + (e.target.value === 'all' ? '' : '/' + e.target.value);
+    if (e.target.matches('[data-attdate]') && e.target.value) { attDate = e.target.value; PAGES.attendance(); }
+  });
 
 
   /* ================= EVENTS ================= */

@@ -1,0 +1,26 @@
+$ErrorActionPreference = 'Stop'
+Push-Location $PSScriptRoot
+try {
+    # This is a static HTML/CSS/JS app; no separate build is required.
+    node --check assets/js/admin.js
+    if ($LASTEXITCODE -ne 0) { throw 'Admin JavaScript validation failed.' }
+    node --check assets/js/aluminium.js
+    if ($LASTEXITCODE -ne 0) { throw 'Aluminium JavaScript validation failed.' }
+    node --test tests/aluminium.test.cjs tests/trading-workspace.test.cjs
+    if ($LASTEXITCODE -ne 0) { throw 'Tests failed. Nothing was pushed.' }
+
+    git add -- README.md admin/index.html assets/css/admin.css assets/js/admin.js assets/js/aluminium.js tests/aluminium.test.cjs push-gorpat.ps1
+    if ($LASTEXITCODE -ne 0) { throw 'Could not stage the changes.' }
+    git diff --cached --quiet
+    if ($LASTEXITCODE -eq 1) {
+        git commit -m 'Add stock category dropdowns and dedicated aluminium stock page'
+        if ($LASTEXITCODE -ne 0) { throw 'Commit failed. Nothing was pushed.' }
+    } elseif ($LASTEXITCODE -ne 0) {
+        throw 'Could not check staged changes.'
+    }
+    git push origin main
+    if ($LASTEXITCODE -ne 0) { throw 'GitHub push failed. Review the error above.' }
+    Write-Host 'GORPAT update pushed to GitHub successfully.'
+} finally {
+    Pop-Location
+}

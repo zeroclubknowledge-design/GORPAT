@@ -45,6 +45,10 @@ Run `supabase/004_items.sql` in the SQL Editor (after 003). It adds the Items se
 
 ### Trading workspace update
 
+**Aluminium stock:** Inventory > Stock & batches > Aluminium materials has its own profile ledger (code, brand, gauge, name, length, weight per piece, pieces per ton, quantity in pieces and tons, price per ton, value and remark). Catalogue profiles can fill the entry form, or profiles can be entered manually. Tons use `pieces × kg per piece / 1000`; pieces per ton is used if weight is missing. Damage is recorded separately and remains included in pieces on hand. Reorder thresholds are entered per batch. Editing the summary valuation or price applies one rate to all aluminium batches and updates their per-piece costs for the general stock overview. Different per-profile rates can be entered in the batch forms.
+
+The stock categories and aluminium fields use the existing JSON stock records, so this update needs no additional SQL migration. Run `node --test tests/aluminium.test.cjs tests/trading-workspace.test.cjs` for calculation and permission checks. To validate, commit and push this update from your own PowerShell, run `./push-gorpat.ps1` in the project folder (GitHub access is required).
+
 The admin now uses a dark, collapsible sidebar inspired by the Zoho reference screenshots, with GORPAT's orange branding. Groups are Items, Inventory, Sales, Purchases, Financials, and HR & payroll, with Documents and Account & settings below. The header searches accessible pages and business records; press `/` to open search. Desktop invoices and quotations use table views, with compact cards and a menu on phones.
 
 Run **`supabase/005_trading_workspace.sql` after migration 004** before using the new record forms in production. This migration has been prepared in the repository; it is not applied automatically by the website. It extends the existing records constraint and per-section access rules without changing current staff grants. The head admin can then grant View or Edit for the new sections.
