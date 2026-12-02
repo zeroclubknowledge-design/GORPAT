@@ -41,6 +41,20 @@ select public.make_head_admin('you@example.com');
 
 Run `supabase/004_items.sql` in the SQL Editor (after 003). It adds the Items section and registers the 314 profiles from QUANTITY TABLE.xlsx. It is safe to re-run. "Delete all records" and "Load demo data" keep the catalogue.
 
+## Wall decorative boards & panels (cladding & partitioning boards)
+
+**Inventory → Stock & batches → Wall decorative boards & panels** is a dedicated board inventory page:
+
+- **General overview**: total board sheets, total stock value, stock value per brand, a breakdown card per brand, and cross-brand totals (cladding = Tinong + Rong Tai + Ella; partition = Tinong + Rong Tai; inventory = all three).
+- **Local boards: Tinong and Rong Tai**: cladding in three pricing categories (Normal colours, Mirror colours, Special finishes), each colour or finish with its own quantity and unit price, plus one partition record per brand (all partition boards share one unit price). The brand total is cladding + partition.
+- **Foreign boards: Ella**: cladding only, in five categories (Normal, Brushed, Formica, Mirror, Exclusive colours). There is no partition section.
+- Add, edit and delete stock (with confirmation), category filter, search, live quantity × unit price preview, Excel export of the current view.
+- Every figure is calculated from the records (quantity × unit price); nothing is typed in by hand. Rules and calculations live in `assets/js/boards.js` (tests: `tests/boards.test.cjs`).
+
+Run `supabase/006_wall_boards.sql` in the SQL Editor (after 005). Board records are stored as Stock & batches records (category "Wall decorative boards & panels"), so they keep the existing Stock access rules, timestamps and audit log; the migration makes the database enforce the brand, type, category, one-partition-per-brand, no-duplicate-finish and non-negative whole-quantity rules and stores each row's calculated value.
+
+To be confirmed by the business owner: real unit prices and quantities (none are pre-filled), the exact spelling of the brand names, the colour list for each category, whether partition boards ever need colours or sizes, and whether cladding also needs board sizes or thicknesses.
+
 ## Admin modules
 
 ### Trading workspace update

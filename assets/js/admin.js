@@ -572,6 +572,7 @@
   };
   function editRecord(col, id) {
     if (col === 'stock' && ((id && db.get('stock', id) || {}).category === 'Aluminium materials' || !id && stockCategoryKey() === 'aluminium-materials')) return aluminiumStockForm(id ? db.get('stock', id) : {});
+    if (col === 'stock' && (GT_BOARDS.isBoard(id && db.get('stock', id)) || !id && stockCategoryKey() === GT_BOARDS.PAGE_KEY)) return boardForm(id ? db.get('stock', id) : {});
     if (col === 'clients') return clientForm(id ? db.get('clients', id) : {});
     if (col === 'payments') return paymentForm(id ? db.get('payments', id) : {});
     if (col === 'enquiries') return enquiryModal(id);
@@ -585,6 +586,7 @@
     }, id ? { onDelete: () => { db.remove(col, id); route(); } } : {});
     if (col === 'stock') $('[name=category]', recordModal).addEventListener('change', (e) => {
       if (e.target.value === 'Aluminium materials') aluminiumStockForm({ ...rec, ...Object.fromEntries(new FormData($('form', recordModal))) });
+      if (e.target.value === GT_BOARDS.CATEGORY) { closeModal(); boardForm({}); }
     });
   }
 
@@ -1209,6 +1211,7 @@
   PAGES.stock = function () {
     const key = stockCategoryOptions().some(([k]) => k === stockCategoryKey()) ? stockCategoryKey() : 'all';
     if (key === 'aluminium-materials') return aluminiumStockPage();
+    if (key === GT_BOARDS.PAGE_KEY) return wallBoardsPage();
     const rows = stockCategoryRows(key).slice().sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
     const soon = rows.filter((s) => batchState(s) === 'Expiring soon').length, gone = rows.filter((s) => batchState(s) === 'Expired').length;
     tablePage({ key: 'st', title: 'Stock & batches', col: 'stock', rows, addLabel: 'ADD BATCH',
@@ -1720,7 +1723,214 @@
   };
 
   /* ---------- module clicks ---------- */
+  /* ================= WALL DECORATIVE BOARDS & PANELS =================
+   * Cladding & partitioning board inventory: General overview, Local boards (Tinong, Rong Tai),
+   * Foreign boards (Ella). Records are "stock" rows with category GT_BOARDS.CATEGORY; every figure
+   * on this page is calculated from those records (quantity × unit price) by GT_BOARDS.summarize. */
+  const WB = GT_BOARDS;
+  const wbRows = () => db.all('stock').filter(WB.isBoard);
+  const wbSub = () => { const s = location.hash.split('/')[3] || 'overview'; return s === 'overview' || WB.brand(s) ? s : 'overview'; };
+  const wbHref = (sub) => `#/stock/${WB.PAGE_KEY}${sub && sub !== 'overview' ? '/' + sub : ''}`;
+  const wbMoney = (n) => money(n || 0);
+  let wbQuery = '', wbCat = 'All', wbCatBrand = '';
+
+  function wbNav(sub) {
+    const link = (key, label, extra = '') => `<a href="${wbHref(key)}" class="wb-tab ${extra} ${sub === key ? 'on' : ''}" ${sub === key ? 'aria-current="page"' : ''}>${label}</a>`;
+    return `<nav class="wb-nav" aria-label="Board inventory sections">
+      ${link('overview', 'General overview')}
+      <span class="wb-nav-group">Local boards</span>${link('tinong', '<i class="wb-dot tone-tinong"></i>Tinong')}${link('rong-tai', '<i class="wb-dot tone-rong-tai"></i>Rong Tai')}
+      <span class="wb-nav-group">Foreign boards</span>${link('ella', '<i class="wb-dot tone-ella"></i>Ella')}
+    </nav>`;
+  }
+  const wbStat = (label, value, note = '', cls = '') => `<div class="wb-stat ${cls}"><small>${label}</small><b class="tnum">${value}</b>${note ? `<span>${note}</span>` : ''}</div>`;
+
+  function wallBoardsPage() {
+    const sub = wbSub(), all = wbRows(), s = WB.summarize(all), canW = GT.can('write', 'stock');
+    const b = sub === 'overview' ? null : WB.brand(sub);
+    main.innerHTML = `<div class="page wb-page">${head('Wall decorative boards & panels', canW ? { label: 'ADD BOARD STOCK', act: 'wb-add' } : null)}
+      <p class="page-sub">Cladding and partitioning boards. Every value is quantity &times; unit price in naira (&#8358;), calculated from the stock records.</p>
+      ${wbNav(sub)}${b ? wbBrandView(b, s, canW) : wbOverview(s, canW)}</div>${canW ? fab('ADD BOARD STOCK', 'wb-add') : ''}`;
+    if (b) { const inp = $('[data-wbq]', main); if (inp && wbQuery) { inp.focus(); inp.setSelectionRange(999, 999); } }
+    const scope = b ? all.filter((r) => r.brand === b.name) : all;
+    const sheetRows = scope.slice().sort(wbSort).map((r) => [r.brand, r.boardType, r.boardCategory, r.finish || '', Number(r.qty) || 0, Number(r.unitCost) || 0, WB.value(r)]);
+    const summary = b ? [[`${b.name} cladding quantity`, s.brands[b.key].claddingQty], [`${b.name} cladding stock value`, s.brands[b.key].claddingValue],
+      ...b.cladding.map((c) => [`${c} stock value`, s.brands[b.key].categories[c].value]),
+      ...(b.types.includes('Partition') ? [[`${b.name} partition quantity`, s.brands[b.key].partitionQty], [`${b.name} partition unit price`, s.brands[b.key].partitionPrice ?? 'Not set'], [`${b.name} partition stock value`, s.brands[b.key].partitionValue]] : []),
+      [`${b.name} total stock value`, s.brands[b.key].total]]
+      : [['Total board sheets', s.sheets], ['Total stock value', s.value], ['Total cladding stock value', s.claddingValue], ['Total partition stock value', s.partitionValue],
+        ...WB.BRANDS.map((x) => [`${x.name} stock value`, s.brands[x.key].total])];
+    EXCEL_VIEW = [{ name: 'Summary', headers: ['Measure', 'Value'], rows: summary },
+      { name: b ? `${b.name} boards` : 'All boards', headers: ['Brand', 'Inventory type', 'Category', 'Colour / finish', 'Quantity (sheets)', 'Unit price', 'Total stock value'], rows: sheetRows }];
+  }
+  const WB_ORDER = (r) => { const b = WB.brand(r.brand); return [WB.BRANDS.indexOf(b), r.boardType === 'Partition' ? 99 : b ? b.cladding.indexOf(r.boardCategory) : 50]; };
+  function wbSort(a, x) { const [p, q] = WB_ORDER(a), [r, t] = WB_ORDER(x); return p - r || q - t || String(a.finish || '').localeCompare(String(x.finish || '')); }
+
+  function wbOverview(s, canW) {
+    if (!wbRows().length) return `<div class="wb-empty"><div class="wb-empty-art" aria-hidden="true"><span></span><span></span><span></span></div>
+      <h3>No board stock recorded yet</h3><p>Add cladding and partition boards for Tinong and Rong Tai, and cladding for Ella. The overview fills in automatically from those records.</p>
+      ${canW ? '<button class="pill-btn solid" data-act="wb-add">' + ic('plus') + 'Add board stock</button>' : ''}</div>`;
+    const cards = `<div class="wb-summary">
+      ${wbStat('Total board sheets', num(s.sheets), 'All brands and categories')}
+      ${wbStat('Total stock value', moneyShort(s.value), 'Tinong + Rong Tai + Ella', 'accent')}
+      ${WB.BRANDS.map((b) => wbStat(`${b.name} stock value`, moneyShort(s.brands[b.key].total), `${b.origin} brand`, 'tone-' + b.key)).join('')}
+    </div>`;
+    const brandCard = (b) => {
+      const x = s.brands[b.key];
+      const rows = [['Cladding quantity', `${num(x.claddingQty)} sheets`], ...(x.hasPartition ? [['Partition quantity', `${num(x.partitionQty)} sheets`]] : []),
+        ['Cladding stock value', wbMoney(x.claddingValue)], ...(x.hasPartition ? [['Partition stock value', wbMoney(x.partitionValue)]] : [])];
+      return `<article class="wb-brand tone-${b.key}">
+        <header><div><h3>${esc(b.name)}</h3><span class="wb-origin">${b.origin} boards</span></div><a class="wb-open" href="${wbHref(b.key)}">Open ${esc(b.name)} &rarr;</a></header>
+        <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd class="tnum">${v}</dd></div>`).join('')}</dl>
+        ${x.hasPartition ? '' : '<p class="wb-note">Foreign boards have no partition inventory.</p>'}
+        <footer><span>${esc(b.name)} total stock value</span><b class="tnum">${wbMoney(x.total)}</b></footer>
+      </article>`;
+    };
+    const t = s.brands.tinong, r = s.brands['rong-tai'], e = s.brands.ella;
+    const formula = (label, value, parts) => `<div class="wb-formula"><span>${label}</span><b class="tnum">${wbMoney(value)}</b><small>${parts}</small></div>`;
+    return `${cards}<h2 class="wb-h2">Brand breakdown</h2><div class="wb-brands">${WB.BRANDS.map(brandCard).join('')}</div>
+      <h2 class="wb-h2">Totals across all brands</h2><div class="panel wb-formulas">
+        ${formula('Total cladding stock value', s.claddingValue, `Tinong ${wbMoney(t.claddingValue)} + Rong Tai ${wbMoney(r.claddingValue)} + Ella ${wbMoney(e.claddingValue)}`)}
+        ${formula('Total partition stock value', s.partitionValue, `Tinong ${wbMoney(t.partitionValue)} + Rong Tai ${wbMoney(r.partitionValue)}`)}
+        ${formula('Total inventory stock value', s.value, `Tinong ${wbMoney(t.total)} + Rong Tai ${wbMoney(r.total)} + Ella ${wbMoney(e.total)}`)}
+        <div class="wb-formula"><span>Total board sheets</span><b class="tnum">${num(s.sheets)}</b><small>${num(s.claddingQty)} cladding + ${num(s.partitionQty)} partition</small></div>
+      </div>`;
+  }
+
+  function wbBrandView(b, s, canW) {
+    const x = s.brands[b.key];
+    if (wbCatBrand !== b.key) { wbCat = 'All'; wbQuery = ''; wbCatBrand = b.key; }
+    const q = wbQuery.trim().toLowerCase();
+    const clad = wbRows().filter((r) => r.brand === b.name && r.boardType === 'Cladding').sort(wbSort);
+    const shown = clad.filter((r) => (wbCat === 'All' || r.boardCategory === wbCat) && (!q || `${r.boardCategory} ${r.finish}`.toLowerCase().includes(q)));
+    const hero = `<section class="wb-hero tone-${b.key}">
+      <div><small>${esc(b.name)} total stock value</small><b class="tnum">${wbMoney(x.total)}</b>
+        <span>${x.hasPartition ? `Cladding ${wbMoney(x.claddingValue)} + Partition ${wbMoney(x.partitionValue)}` : 'Cladding only &middot; foreign boards have no partition inventory'}</span></div>
+      <dl><div><dt>Board sheets</dt><dd class="tnum">${num(x.sheets)}</dd></div><div><dt>Origin</dt><dd>${b.origin}</dd></div></dl>
+    </section>`;
+    const catCards = `<div class="wb-cats">${b.cladding.map((c) => { const k = x.categories[c]; return `<button class="wb-cat ${wbCat === c ? 'on' : ''}" data-wbcat="${esc(c)}" aria-pressed="${wbCat === c}">
+        <small>${esc(c)}</small><b class="tnum">${moneyShort(k.value)}</b><span>${num(k.qty)} sheet${k.qty === 1 ? "" : "s"} &middot; ${k.count} ${k.count === 1 ? 'finish' : 'finishes'}</span></button>`; }).join('')}
+      ${wbStat(`Total ${b.name} cladding quantity`, num(x.claddingQty), 'sheets')}
+      ${wbStat(`Total ${b.name} cladding stock value`, moneyShort(x.claddingValue), 'All cladding categories', 'accent')}</div>`;
+    const totalQty = sum(shown, (r) => r.qty), totalVal = sum(shown, WB.value);
+    const table = `<div class="table-wrap wb-table"><table><thead><tr><th>Board category</th><th>Colour / finish</th><th class="r">Available quantity</th><th class="r">Unit price</th><th class="r">Total stock value</th><th class="r">Actions</th></tr></thead><tbody>
+      ${shown.map((r) => `<tr class="static"><td data-label="Board category">${esc(r.boardCategory)}</td><td data-label="Colour / finish"><b>${esc(r.finish)}</b></td>
+        <td class="r tnum" data-label="Available quantity">${num(r.qty)}</td><td class="r tnum" data-label="Unit price">${wbMoney(r.unitCost)}</td><td class="r tnum" data-label="Total stock value"><b>${wbMoney(WB.value(r))}</b></td>
+        <td class="r" data-label="Actions">${canW ? `<div class="wb-actions"><button class="ghost" data-wbedit="${r.id}" aria-label="Edit ${esc(r.finish)}">${ic('pen')}Edit</button><button class="ghost danger" data-wbdel="${r.id}" aria-label="Delete ${esc(r.finish)}">Delete</button></div>` : '<span class="muted">View only</span>'}</td></tr>`).join('')
+      || `<tr class="static"><td colspan="6" class="wb-empty-row">${clad.length ? 'No cladding matches this filter.' : `No ${esc(b.name)} cladding recorded yet.${canW ? ` <button class="link" data-wbaddcat="${esc(wbCat === 'All' ? '' : wbCat)}">Add the first one</button>` : ''}`}</td></tr>`}
+      ${shown.length ? `<tr class="static total"><td data-label="Totals" colspan="2"><b>${wbCat === 'All' && !q ? `Total ${esc(b.name)} cladding` : 'Total shown'}</b></td><td class="r tnum" data-label="Quantity"><b>${num(totalQty)}</b></td><td class="r" data-label=""></td><td class="r tnum" data-label="Stock value"><b>${wbMoney(totalVal)}</b></td><td></td></tr>` : ''}
+    </tbody></table></div>`;
+    const tools = `<div class="wb-tools"><div class="seg wb-filter">${['All'].concat(b.cladding).map((c) => `<button data-wbcat="${esc(c)}" class="${wbCat === c ? 'on' : ''}">${c === 'All' ? 'All categories' : esc(c)}</button>`).join('')}</div>
+      <label class="search wb-search">${ic('search')}<input placeholder="Search colour or finish" value="${esc(wbQuery)}" data-wbq aria-label="Search ${esc(b.name)} cladding"></label>
+      ${canW ? `<button class="pill-btn solid" data-wbaddcat="${esc(wbCat === 'All' ? '' : wbCat)}">${ic('plus')}Add cladding</button>` : ''}</div>`;
+    const partition = x.hasPartition ? (() => {
+      const p = x.partition;
+      return `<section class="wb-section"><div class="wb-section-head"><div><h2>${esc(b.name)} partition</h2><p>All ${esc(b.name)} partition boards share one unit price.</p></div>
+        ${canW ? `<button class="pill-btn ${p ? '' : 'solid'}" data-wbpart="${b.key}">${p ? ic('pen') + 'Edit partition stock' : ic('plus') + 'Set up partition stock'}</button>` : ''}</div>
+        ${p ? `<div class="wb-part">${wbStat('Total available boards', num(x.partitionQty), 'sheets')}${wbStat('Unit price', wbMoney(x.partitionPrice), 'per board, all partition boards')}${wbStat(`${b.name} partition stock value`, wbMoney(x.partitionValue), `${num(x.partitionQty)} &times; ${wbMoney(x.partitionPrice)}`, 'accent')}</div>`
+          : `<div class="wb-empty-row panel">No ${esc(b.name)} partition stock recorded yet.</div>`}
+      </section>`;
+    })() : '';
+    return `${hero}<section class="wb-section"><div class="wb-section-head"><div><h2>${esc(b.name)} cladding</h2><p>${b.cladding.length} pricing categories, each colour or finish with its own quantity and unit price.</p></div></div>
+      ${catCards}${tools}${table}</section>${partition}
+      ${x.hasPartition ? '' : '<p class="wb-note wb-note-block">Ella is a foreign brand: it carries cladding only, so there is no partition section.</p>'}`;
+  }
+
+  /* ---------- add / edit board stock ---------- */
+  function boardForm(rec = {}, preset = {}) {
+    if (!GT.can('write', 'stock')) return toast("Your role doesn't allow this");
+    const editing = !!rec.id;
+    const start = { brand: rec.brand || preset.brand || 'Tinong', boardType: rec.boardType || preset.boardType || 'Cladding', boardCategory: rec.boardCategory || preset.boardCategory || '' };
+    if (!editing && start.boardType === 'Partition') {
+      const existing = wbRows().find((r) => r.brand === start.brand && r.boardType === 'Partition');
+      if (existing) return boardForm(existing);
+    }
+    const opt = (list, cur) => list.map((v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+    const m = modal(editing ? `Edit ${rec.brand} ${String(rec.boardType).toLowerCase()} stock` : 'Add board stock', `<form class="wb-form" novalidate>
+      <div class="fld-row"><label class="fld">Brand<select name="brand" ${editing ? 'disabled' : ''}>${WB.BRANDS.map((b) => `<option value="${esc(b.name)}" ${b.name === start.brand ? 'selected' : ''}>${esc(b.name)} (${b.origin.toLowerCase()})</option>`).join('')}</select></label>
+        <label class="fld">Inventory type<select name="boardType" ${editing ? 'disabled' : ''}></select></label></div>
+      <div class="wb-clad-only"><div class="fld-row"><label class="fld">Category<select name="boardCategory"></select></label>
+        <label class="fld">Colour / finish<input name="finish" maxlength="80" list="wb-finishes" autocomplete="off" placeholder="e.g. a colour or finish name"><datalist id="wb-finishes"></datalist></label></div></div>
+      <p class="wb-form-note" data-wbtypenote></p>
+      <div class="fld-row"><label class="fld">Available quantity (sheets)<input name="qty" type="number" min="0" step="1" inputmode="numeric" required></label>
+        <label class="fld">Unit price (&#8358; per sheet)<input name="unitCost" type="number" min="0" step="any" inputmode="decimal" required></label></div>
+      <div class="wb-calc" aria-live="polite"></div>
+      <p class="auth-err" role="alert"></p>
+      <div class="modal-foot">${editing ? '<button type="button" class="ghost danger left" data-wbformdel>Delete</button>' : ''}<button type="button" class="ghost" data-close>Cancel</button><button class="pill-btn solid" type="submit" data-wbsave>${editing ? 'Save changes' : 'Add stock'}</button></div>
+    </form>`);
+    const f = $('form', m), el = (n) => f.elements[n];
+    el('finish').value = rec.finish || ''; el('qty').value = rec.qty ?? ''; el('unitCost').value = rec.unitCost ?? '';
+    function sync() {
+      const b = WB.brand(el('brand').value) || WB.BRANDS[0];
+      const type = b.types.includes(el('boardType').value) ? el('boardType').value : (b.types.includes(start.boardType) ? start.boardType : b.types[0]);
+      el('boardType').innerHTML = opt(b.types, type); el('boardType').value = type;
+      const isPart = type === 'Partition';
+      if (!editing && isPart) {
+        const existing = wbRows().find((r) => r.brand === b.name && r.boardType === 'Partition');
+        if (existing) { closeModal(); toast(`${b.name} already has partition stock. Opening it to edit.`); return boardForm(existing); }
+      }
+      const cat = b.cladding.includes(el('boardCategory').value) ? el('boardCategory').value : (b.cladding.includes(start.boardCategory) ? start.boardCategory : b.cladding[0]);
+      el('boardCategory').innerHTML = opt(b.cladding, cat); el('boardCategory').value = cat;
+      $('.wb-clad-only', f).hidden = isPart;
+      $('[data-wbtypenote]', f).textContent = isPart ? `All ${b.name} partition boards share one unit price.` : b.origin === 'Foreign' ? `${b.name} is a foreign brand: cladding only.` : '';
+      const known = wbRows().filter((r) => r.brand === b.name && r.boardCategory === cat).map((r) => r.finish);
+      const examples = b.origin === 'Local' ? (WB.EXAMPLES[cat] || []) : [];
+      $('#wb-finishes', f).innerHTML = [...new Set(examples.concat(known))].map((v) => `<option value="${esc(v)}">`).join('');
+      calc();
+    }
+    function calc() {
+      const q = Number(el('qty').value), p = Number(el('unitCost').value), ok = el('qty').value !== '' && el('unitCost').value !== '' && q >= 0 && p >= 0;
+      $('.wb-calc', f).innerHTML = `<span>Total stock value</span><b class="tnum">${ok ? wbMoney(q * p) : '—'}</b><small>${ok ? `${num(q)} sheet${q === 1 ? '' : 's'} &times; ${wbMoney(p)}` : 'Quantity × unit price'}</small>`;
+    }
+    el('brand').addEventListener('change', sync); el('boardType').addEventListener('change', sync); el('boardCategory').addEventListener('change', sync);
+    f.addEventListener('input', (e) => { if (e.target.name === 'qty' || e.target.name === 'unitCost') calc(); });
+    sync();
+    if (editing) $('[data-wbformdel]', f).addEventListener('click', () => boardDelete(rec));
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = $('.auth-err', f), btn = $('[data-wbsave]', f);
+      const input = { id: rec.id, brand: editing ? rec.brand : el('brand').value, boardType: editing ? rec.boardType : el('boardType').value,
+        boardCategory: el('boardCategory').value, finish: el('finish').value, qty: el('qty').value, unitCost: el('unitCost').value };
+      let clean;
+      try { clean = WB.validate(input, wbRows()); } catch (ex) { err.textContent = ex.message; return; }
+      err.textContent = ''; btn.disabled = true; btn.textContent = 'Saving…';
+      const before = editing ? { ...db.get('stock', rec.id) } : null;
+      if (editing) { HOOK.stock({ ...before, ...clean }, before); db.update('stock', rec.id, clean); } else db.insert('stock', clean);
+      if (await wbCommitted()) { closeModal(); toast(editing ? 'Board stock updated' : `${clean.item} added`); route(); }
+      else { btn.disabled = false; btn.textContent = editing ? 'Save changes' : 'Add stock'; err.textContent = 'Not saved. See the message above and try again.'; }
+    });
+  }
+  // waits for the database; false if it rejected the change (the global handler shows why and reloads)
+  async function wbCommitted() {
+    let failed = false; const onErr = () => { failed = true; };
+    window.addEventListener('gt:error', onErr);
+    try { await db.flush(); } finally { window.removeEventListener('gt:error', onErr); }
+    return !failed;
+  }
+  function boardDelete(rec) {
+    const r = db.get('stock', rec.id); if (!r) return;
+    const m = modal('Delete board stock?', `<p class="wb-confirm">This removes <b>${esc(r.item || r.finish)}</b> from ${esc(r.brand)} inventory: ${num(r.qty)} sheet${Number(r.qty) === 1 ? '' : 's'} worth ${wbMoney(WB.value(r))}. Totals update immediately. This cannot be undone.</p>
+      <div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button><button type="button" class="pill-btn danger-btn" data-wbconfirm>Delete permanently</button></div>`);
+    $('[data-wbconfirm]', m).addEventListener('click', async (e) => {
+      e.target.disabled = true; e.target.textContent = 'Deleting…';
+      db.remove('stock', r.id);
+      if (await wbCommitted()) { closeModal(); toast('Board stock deleted'); route(); } else closeModal();
+    });
+  }
+  function wbClick(e) {
+    const t = e.target; let x;
+    if (t.closest('[data-act="wb-add"]')) { const sub = wbSub(); boardForm({}, sub !== 'overview' ? { brand: WB.brand(sub).name } : {}); return true; }
+    if (!location.hash.includes(WB.PAGE_KEY)) return false;
+    if ((x = t.closest('[data-wbcat]'))) { wbCat = wbCat === x.dataset.wbcat && x.classList.contains('wb-cat') ? 'All' : x.dataset.wbcat; wallBoardsPage(); return true; }
+    if ((x = t.closest('[data-wbaddcat]'))) { boardForm({}, { brand: WB.brand(wbSub()).name, boardType: 'Cladding', boardCategory: x.dataset.wbaddcat || undefined }); return true; }
+    if ((x = t.closest('[data-wbedit]'))) { boardForm(db.get('stock', x.dataset.wbedit)); return true; }
+    if ((x = t.closest('[data-wbdel]'))) { boardDelete(db.get('stock', x.dataset.wbdel)); return true; }
+    if ((x = t.closest('[data-wbpart]'))) { const b = WB.brand(x.dataset.wbpart); boardForm({}, { brand: b.name, boardType: 'Partition' }); return true; }
+    return false;
+  }
+  main.addEventListener('input', (e) => { if (e.target.matches('[data-wbq]')) { wbQuery = e.target.value; wallBoardsPage(); } });
+
   function moduleClick(e) {
+    if (wbClick(e)) return true;
     const t = e.target; let x;
     if (t.closest('[data-stop]')) return true;
     if ((x = t.closest('[data-al-price]'))) { aluminiumPriceModal(x.dataset.alPrice); return true; }
