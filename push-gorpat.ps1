@@ -13,7 +13,7 @@ try {
     node --test tests/excel.test.cjs tests/aluminium.test.cjs tests/trading-workspace.test.cjs tests/boards.test.cjs
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed. Nothing was pushed.' }
 
-    git add -- README.md admin/index.html assets/css/admin.css assets/js/admin.js assets/js/aluminium.js assets/js/excel.js assets/js/boards.js tests/aluminium.test.cjs tests/excel.test.cjs tests/boards.test.cjs supabase/006_wall_boards.sql push-gorpat.ps1 docs/GORPAT_FUTURE_PLATFORM_README.md
+    git add -- README.md admin/index.html assets/css/admin.css assets/js/admin.js assets/js/aluminium.js assets/js/excel.js assets/js/boards.js tests/aluminium.test.cjs tests/excel.test.cjs tests/boards.test.cjs supabase/006_cladding_partition_boards.sql push-gorpat.ps1 docs/GORPAT_FUTURE_PLATFORM_README.md
     if ($LASTEXITCODE -ne 0) { throw 'Could not stage the changes.' }
     git diff --cached --quiet
     if ($LASTEXITCODE -eq 1) {

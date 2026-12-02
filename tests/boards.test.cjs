@@ -107,3 +107,21 @@ test('empty inventory gives zero totals, never invented figures', () => {
   assert.equal(s.sheets, 0);
   assert.equal(s.brands.tinong.partitionPrice, null);
 });
+
+test('older stock in the category without a board type is listed separately, never counted', () => {
+  const rows = [
+    rec({ brand: 'Tinong', boardType: 'Cladding', boardCategory: 'Normal colours', finish: 'Blue', qty: 2, unitCost: 100 }),
+    rec({ item: 'Old cladding entry', qty: 50, unitCost: 1000 }),
+  ];
+  assert.equal(B.isLegacy(rows[1]), true);
+  assert.equal(B.isLegacy(rows[0]), false);
+  assert.equal(B.summarize(rows).value, 200);
+  assert.equal(B.summarize(rows).sheets, 2);
+});
+
+test('an older record can be converted by giving it a brand and board type', () => {
+  const legacy = rec({ id: 'old1', item: 'Old entry', qty: 5, unitCost: 10 });
+  const v = B.validate({ id: 'old1', brand: 'Rong Tai', boardType: 'Partition', qty: 5, unitCost: 10 }, [legacy]);
+  assert.equal(v.category, 'Cladding / partition boards');
+  assert.equal(v.boardType, 'Partition');
+});

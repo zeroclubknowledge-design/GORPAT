@@ -1,9 +1,10 @@
 -- =====================================================================
--- GORPAT migration 006: Wall decorative boards & panels (cladding and partitioning boards)
--- Run AFTER 005_trading_workspace.sql, once, in Supabase → SQL Editor. Transactional and safe to re-run.
+-- GORPAT migration 006: Cladding / partition boards (cladding and partitioning board inventory)
+-- Run AFTER 005_trading_workspace.sql in Supabase → SQL Editor. Transactional and safe to re-run.
+-- If you already ran the earlier 006_wall_boards.sql, run this file too: it replaces it.
 --
 -- Board inventory is stored in the existing "stock" record type with
---   category = 'Wall decorative boards & panels'
+--   category = 'Cladding / partition boards'
 -- so it keeps the existing Stock & batches access rules, timestamps (created_at / updated_at)
 -- and audit log. This migration adds the business rules the database must never let slip:
 --   * brands: Tinong, Rong Tai (local) and Ella (foreign)
@@ -18,13 +19,19 @@
 -- =====================================================================
 begin;
 
-create or replace function public.wall_boards_guard() returns trigger
+create or replace function public.cladding_boards_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   d jsonb := new.data;
   b text; t text; c text; f text; q numeric; p numeric;
 begin
-  if new.col <> 'stock' or coalesce(d->>'category', '') <> 'Wall decorative boards & panels' then
+  if new.col <> 'stock' or coalesce(d->>'category', '') <> 'Cladding / partition boards' then
+    return new;
+  end if;
+
+  -- older stock records in this category that were never given a board type stay editable as they are;
+  -- new records (and any record that has a board type) must follow every rule below
+  if d->>'boardType' is null and tg_op = 'UPDATE' and old.data->>'boardType' is null then
     return new;
   end if;
 
@@ -76,14 +83,14 @@ begin
   if t = 'Partition' and exists (
       select 1 from public.records r
       where r.col = 'stock' and r.id <> new.id
-        and r.data->>'category' = 'Wall decorative boards & panels'
+        and r.data->>'category' = 'Cladding / partition boards'
         and r.data->>'brand' = b and r.data->>'boardType' = 'Partition') then
     raise exception '% already has a partition stock record. Edit it in the Partition section instead.', b using errcode = 'P0001';
   end if;
   if t = 'Cladding' and exists (
       select 1 from public.records r
       where r.col = 'stock' and r.id <> new.id
-        and r.data->>'category' = 'Wall decorative boards & panels'
+        and r.data->>'category' = 'Cladding / partition boards'
         and r.data->>'brand' = b and r.data->>'boardType' = 'Cladding'
         and r.data->>'boardCategory' = c
         and lower(regexp_replace(btrim(coalesce(r.data->>'finish', '')), '\s+', ' ', 'g')) = lower(f)) then
@@ -97,9 +104,21 @@ begin
   return new;
 end $$;
 
+-- replace the earlier version of this rule, which was attached to the wrong stock category
 drop trigger if exists records_wall_boards on public.records;
-create trigger records_wall_boards before insert or update on public.records
-  for each row execute function public.wall_boards_guard();
+drop function if exists public.wall_boards_guard();
+drop trigger if exists records_cladding_boards on public.records;
+create trigger records_cladding_boards before insert or update on public.records
+  for each row execute function public.cladding_boards_guard();
+
+-- move any board records saved under the wrong category by the earlier version
+-- (only rows created by the board page, which always have a boardType; other
+-- "Wall decorative boards & panels" stock is left untouched)
+update public.records
+   set data = jsonb_set(data, '{category}', to_jsonb('Cladding / partition boards'::text))
+ where col = 'stock'
+   and data->>'category' = 'Wall decorative boards & panels'
+   and data->>'boardType' in ('Cladding', 'Partition');
 
 -- function permissions (re-applied because a function was created)
 revoke execute on all functions in schema public from public, anon, authenticated;

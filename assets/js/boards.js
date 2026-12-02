@@ -1,6 +1,6 @@
-/* Wall decorative boards & panels: cladding and partitioning board inventory.
+/* Cladding / partition boards: cladding and partitioning board inventory.
  * Business rules and stock-value calculations, shared by the admin page and the tests
- * (the same rules are enforced in the database by supabase/006_wall_boards.sql).
+ * (the same rules are enforced in the database by supabase/006_cladding_partition_boards.sql).
  *
  * Records live in the "stock" collection with category = CATEGORY and:
  *   brand          'Tinong' | 'Rong Tai' | 'Ella'
@@ -11,8 +11,8 @@
  *   unitCost       unit price per sheet (₦), zero or more
  * Stock value is always qty × unitCost, never typed in. */
 (function (root) {
-  const CATEGORY = 'Wall decorative boards & panels';
-  const PAGE_KEY = 'wall-decorative-boards-panels';
+  const CATEGORY = 'Cladding / partition boards';
+  const PAGE_KEY = 'cladding-partition-boards';
   const LOCAL_CLADDING = ['Normal colours', 'Mirror colours', 'Special finishes'];
   const BRANDS = [
     { key: 'tinong', name: 'Tinong', origin: 'Local', types: ['Cladding', 'Partition'], cladding: LOCAL_CLADDING },
@@ -28,6 +28,8 @@
 
   const brand = (nameOrKey) => BRANDS.find((b) => b.name === nameOrKey || b.key === nameOrKey) || null;
   const isBoard = (r) => !!r && r.category === CATEGORY;
+  // stock saved in this category before the board page existed: no brand / board type yet
+  const isLegacy = (r) => isBoard(r) && !r.boardType;
   const num = (v) => (v === '' || v == null ? NaN : Number(v));
   const value = (r) => (Number(r.qty) || 0) * (Number(r.unitCost) || 0);
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -64,7 +66,7 @@
 
   /* Totals derived from the records — nothing is entered by hand. */
   function summarize(records) {
-    const rows = records.filter(isBoard);
+    const rows = records.filter((r) => isBoard(r) && !isLegacy(r));
     const out = { sheets: 0, value: 0, claddingValue: 0, partitionValue: 0, claddingQty: 0, partitionQty: 0, brands: {} };
     for (const b of BRANDS) {
       const mine = rows.filter((r) => r.brand === b.name);
@@ -91,7 +93,7 @@
     return out;
   }
 
-  const api = { CATEGORY, PAGE_KEY, BRANDS, EXAMPLES, brand, isBoard, value, validate, summarize };
+  const api = { CATEGORY, PAGE_KEY, BRANDS, EXAMPLES, brand, isBoard, isLegacy, value, validate, summarize };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GT_BOARDS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

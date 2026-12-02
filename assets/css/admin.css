@@ -905,3 +905,9 @@ body.auth-mode .main { padding-top: 0; }
 @media (max-width: 760px) { .wb-cats { grid-template-columns: 1fr 1fr; gap: 10px; } .wb-cat, .wb-cats .wb-stat { padding: 14px; } .wb-cats .wb-stat.accent { grid-column: 1 / -1; } }
 .wb-tools > * { min-width: 0; max-width: 100%; }
 @media (max-width: 760px) { .table-wrap td.wb-empty-row { display: block; text-align: center; } .table-wrap td.wb-empty-row::before { content: none; } .wb-tools .pill-btn { width: 100%; } }
+
+.wb-legacy { display: flex; flex-direction: column; gap: 6px; margin: -6px 0 20px; padding: 14px 16px; border-radius: 10px; background: var(--amber-bg); border: 1px solid #f2d58b; font-size: 13px; }
+.wb-legacy > span { color: var(--ink-2); font-size: 12.5px; }
+.wb-legacy > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.wb-legacy .ghost { background: #fff; border: 1px solid #f2d58b; min-height: 34px; font-size: 12px; }
+.wb-legacy-item { background: #fff; border-radius: 6px; padding: 6px 10px; font-size: 12px; }
