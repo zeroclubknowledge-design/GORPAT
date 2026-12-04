@@ -131,10 +131,16 @@
   const stockCategoryLabel = (r) => STOCK_CATEGORIES.some(([, label]) => label === r.category) ? r.category : 'Uncategorised';
   const stockCategoryOptions = () => [['all', 'All stock'], ...STOCK_CATEGORIES, ['uncategorised', 'Uncategorised']];
   const stockCategoryRows = (key) => db.all('stock').filter((r) => key === 'all' || stockCategoryLabel(r) === (stockCategoryOptions().find(([k]) => k === key) || [])[1]);
-  function stockNav(active) {
-    const selected = stockCategoryKey();
-    return `<details class="stock-nav" ${active === 'stock' ? 'open' : ''}><summary>${ic('stock')}<span>Stock &amp; batches</span>${ic('chevR', 'i nav-chevron')}</summary><div class="stock-nav-categories">${stockCategoryOptions().map(([key, label]) => `<a href="#/stock${key === 'all' ? '' : '/' + key}" class="${active === 'stock' && selected === key ? 'active' : ''}" ${active === 'stock' && selected === key ? 'aria-current="page"' : ''}><span>${esc(label)}</span><small>${stockCategoryRows(key).length}</small></a>`).join('')}</div></details>`;
+  // the Items catalogue uses the same top-level categories as the inventory ("category group")
+  const ITEM_GROUP_DEFAULT = 'Aluminium materials';
+  const itemGroup = (i) => STOCK_CATEGORIES.some(([, label]) => label === i.group) ? i.group : ITEM_GROUP_DEFAULT;
+  const groupLabel = (key) => (STOCK_CATEGORIES.find(([k]) => k === key) || [])[1];
+  function navTree(page, label, options, count) {
+    const on = location.hash.split('/')[1] === page, selected = on ? location.hash.split('/')[2] || 'all' : '';
+    return `<details class="stock-nav" ${on ? 'open' : ''}><summary>${ic(page)}<span>${esc(label)}</span>${ic('chevR', 'i nav-chevron')}</summary><div class="stock-nav-categories">${options.map(([key, l]) => `<a href="#/${page}${key === 'all' ? '' : '/' + key}" class="${selected === key ? 'active' : ''}" ${selected === key ? 'aria-current="page"' : ''}><span>${esc(l)}</span><small>${count(key)}</small></a>`).join('')}</div></details>`;
   }
+  const stockNav = () => navTree('stock', 'Stock & batches', stockCategoryOptions(), (key) => stockCategoryRows(key).length);
+  const categoriesNav = () => navTree('categories', 'Item categories', [['all', 'All categories'], ...STOCK_CATEGORIES], (key) => key === 'all' ? STOCK_CATEGORIES.length : itemSubcats(groupLabel(key)).length);
   const NAV = [
     ['', [['overview', 'Home']]],
     ['Items', [['items', 'All items'], ['categories', 'Item categories']]],
@@ -156,7 +162,7 @@
     $('#sideNav').innerHTML = NAV.map(([g, items], i) => {
       const vis = items.filter(([k]) => canSee(k));
       if (!vis.length) return '';
-      const links = vis.map(([k, l]) => k === 'stock' ? stockNav(active) : `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''} title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
+      const links = vis.map(([k, l]) => k === 'stock' ? stockNav() : k === 'categories' ? categoriesNav() : `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''} title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
       if (!g) return links;
       const expanded = !navClosed.has(g) && (navOpen.has(g) || vis.some(([k]) => k === active));
       return `<section class="nav-section"><button class="nav-toggle" data-nav-group="${esc(g)}" aria-expanded="${expanded}" aria-controls="nav-${i}">${ic(vis[0][0])}<span>${esc(g)}</span>${ic('chevR', 'i nav-chevron')}</button><div class="nav-children" id="nav-${i}" ${expanded ? '' : 'hidden'}>${links}</div></section>`;
@@ -1492,24 +1498,29 @@
   FIELDS.items = [
     { name: 'code', label: 'Code', required: true, half: true, placeholder: 'e.g. SK-N5001' }, { name: 'brand', label: 'Brand', half: true, suggest: () => [...new Set(db.all('items').map((i) => i.brand).filter(Boolean))] },
     { name: 'name', label: 'Name / description', required: true, placeholder: 'e.g. double track' },
-    { name: 'category', label: 'Category (leave blank to sort automatically)', suggest: itemCats },
+    { name: 'group', label: 'Category group', type: 'select', options: STOCK_CATEGORIES.map(([, label]) => label) },
+    { name: 'category', label: 'Sub-category (aluminium: leave blank to sort automatically)', suggest: itemCats },
     { name: 'gauge', nullable: true, label: 'Gauge (mm)', type: 'number', min: 0, step: 'any', half: true }, { name: 'length', nullable: true, label: 'Length (m)', type: 'number', min: 0, step: 'any', half: true },
     { name: 'weight', nullable: true, label: 'Weight per piece (kg)', type: 'number', min: 0, step: 'any', half: true }, { name: 'pcsPerTon', nullable: true, label: 'Pieces per ton', type: 'number', min: 0, step: 'any', half: true },
     { name: 'unit', label: 'Unit', type: 'select', options: ['pc', 'length', 'kg', 'ton', 'bundle', 'set'], half: true }, { name: 'price', nullable: true, label: 'Unit price (optional)', type: 'number', min: 0, step: 'any', half: true },
     { name: 'active', label: 'Status', type: 'select', options: [['true', 'Active'], ['false', 'Discontinued']] }, { name: 'notes', label: 'Notes', type: 'textarea', rows: 2 },
   ];
-  DEF.items = () => ({ unit: 'pc', active: 'true' });
+  // new items start in the category group being viewed (Item categories page or a filtered Items list)
+  DEF.items = () => { const [, page, key] = location.hash.split('/'); return { unit: 'pc', active: 'true', group: (page === 'categories' && groupLabel(key)) || (page === 'items' && itemGrp !== 'All' && itemGrp) || ITEM_GROUP_DEFAULT }; };
   TITLES.items = 'item';
   HOOK.items = (d) => {
     d.code = (d.code || '').trim(); d.name = (d.name || '').replace(/\s+/g, ' ').trim();
-    d.category = (d.category || '').trim() || categorizeItem(d.name);
+    d.group = itemGroup(d);
+    d.category = (d.category || '').trim() || (d.group === ITEM_GROUP_DEFAULT ? categorizeItem(d.name) : 'General');
     d.active = d.active !== 'false' && d.active !== false;
     Object.keys(d).forEach((k) => { if (d[k] === null) delete d[k]; });
   };
 
-  let itemCat = 'All', itemBrand = 'All';
+  let itemCat = 'All', itemBrand = 'All', itemGrp = 'All';
   PAGES.items = function () {
-    const all = db.all('items');
+    const every = db.all('items'), groups = STOCK_CATEGORIES.map(([, label]) => label).filter((g) => every.some((i) => itemGroup(i) === g));
+    if (itemGrp !== 'All' && !groups.includes(itemGrp)) itemGrp = 'All';
+    const all = itemGrp === 'All' ? every : every.filter((i) => itemGroup(i) === itemGrp);
     const cats = itemCats().filter((c) => all.some((i) => i.category === c));
     if (itemCat !== 'All' && !cats.includes(itemCat)) itemCat = 'All';
     const brands = [...new Set(all.map((i) => i.brand).filter(Boolean))].sort();
@@ -1519,13 +1530,14 @@
     const count = (c) => all.filter((i) => i.category === c && (itemBrand === 'All' || i.brand === itemBrand)).length;
     const canW = GT.can('write', 'items');
     const chips = `<div class="seg item-cats">${['All'].concat(cats).map((c) => `<button data-icat="${esc(c)}" class="${itemCat === c ? 'on' : ''}">${esc(c)} <span class="tnum">${c === 'All' ? all.filter((i) => itemBrand === 'All' || i.brand === itemBrand).length : count(c)}</span></button>`).join('')}</div>`;
+    const groupSeg = groups.length > 1 ? `<div class="seg item-groups">${['All'].concat(groups).map((g) => `<button data-igroup="${esc(g)}" class="${itemGrp === g ? 'on' : ''}">${g === 'All' ? 'All groups' : esc(g)}</button>`).join('')}</div>` : '';
     const brandSeg = brands.length > 1 ? `<div class="seg item-brands">${['All'].concat(brands).map((b) => `<button data-ibrand="${esc(b)}" class="${itemBrand === b ? 'on' : ''}">${b === 'All' ? 'All brands' : esc(b)}</button>`).join('')}</div>` : '';
     tablePage({ key: 'it', title: 'Items', col: 'items', rows, addLabel: 'NEW ITEM',
       tabs: canW ? '<button class="ghost import-btn" data-act="import-items">Import spreadsheet</button>' : '',
       extraTop: subhead('Product catalogue: aluminium profiles by category, with gauge, length and weight. Used when writing quotations, invoices and stock.')
         + kpiRow([['Items', num(all.length), `${all.filter((i) => i.active === false).length} discontinued`, true], ['Categories', cats.length], ['Brands', brands.length || '—'], ['Showing', num(rows.length), itemCat === 'All' ? 'all categories' : itemCat]])
-        + chips + brandSeg,
-      columns: [{ label: 'Code', get: (r) => r.code }, { label: 'Name', get: (r) => r.name || '—' }, { label: 'Category', get: (r) => r.category || '—' }, { label: 'Brand', get: (r) => r.brand || '—' },
+        + groupSeg + chips + brandSeg,
+      columns: [{ label: 'Code', get: (r) => r.code }, { label: 'Name', get: (r) => r.name || '—' }, { label: 'Category', get: (r) => r.category || '—' }, ...(groups.length > 1 && itemGrp === 'All' ? [{ label: 'Group', get: (r) => itemGroup(r) }] : []), { label: 'Brand', get: (r) => r.brand || '—' },
         { label: 'Gauge (mm)', r: true, get: (r) => dec(r.gauge, 2) }, { label: 'Length (m)', r: true, get: (r) => dec(r.length, 2) },
         { label: 'Wt/pc (kg)', r: true, get: (r) => dec(r.weight, 3) }, { label: 'Pcs/ton', r: true, get: (r) => dec(r.pcsPerTon, 0) },
         { label: 'Status', html: true, get: (r) => (r.active === false ? chip('Draft', 'Discontinued') : chip('Paid', 'Active')) }] });
@@ -1734,12 +1746,37 @@
     extraTop: tradeIntro('Keep links to supplier invoices, packing lists, certificates and delivery notes together.'),
     columns: [refColumn, dateColumn, { label: 'Name', get: (r) => r.name }, { label: 'Type', get: (r) => r.category }, { label: 'Related reference', get: (r) => r.relatedRef || '-' },
       { label: 'File', html: true, get: (r) => /^https:\/\//i.test(r.url || '') ? `<a class="document-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" data-stop>Open document &nearr;</a>` : '-' }] });
+  // sub-categories of one category group: catalogue item categories, plus the board pricing categories
+  function itemSubcats(group) {
+    const items = db.all('items').filter((i) => itemGroup(i) === group);
+    const order = (c) => { const k = ITEM_CAT_ORDER.indexOf(c); return k < 0 ? 99 : k; };
+    const names = [...new Set(items.map((i) => i.category || 'Other profiles'))]
+      .sort((x, y) => (group === ITEM_GROUP_DEFAULT ? order(x) - order(y) : 0) || x.localeCompare(y));
+    const out = names.map((name) => { const rows = items.filter((i) => (i.category || 'Other profiles') === name);
+      return { name, count: `${rows.length} item${rows.length === 1 ? '' : 's'}`, small: [...new Set(rows.map((r) => r.brand).filter(Boolean))].join(' / ') || 'Product catalogue', attr: `data-category="${esc(name)}" data-group="${esc(group)}"` }; });
+    if (group === GT_BOARDS.CATEGORY) {
+      const boards = db.all('stock').filter((r) => GT_BOARDS.isBoard(r) && !GT_BOARDS.isLegacy(r)), link = canSee('stock');
+      const card = (type, cat, name) => { const brands = GT_BOARDS.BRANDS.filter((x) => (type === 'Partition' ? x.partition : x.cladding).includes(cat));
+        const n = boards.filter((r) => r.boardType === type && r.boardCategory === cat).length;
+        return { name, count: `${n} colour${n === 1 ? '' : 's'} in stock`, small: brands.map((x) => x.name).join(' / '), attr: link ? `data-boardcat="${esc(type + '|' + cat + '|' + brands[0].key)}"` : 'disabled' }; };
+      const cladding = [...new Set(GT_BOARDS.BRANDS.flatMap((x) => x.cladding))];
+      out.unshift(...cladding.map((c) => card('Cladding', c, `Cladding: ${c}`)), card('Partition', 'Normal colours', 'Partition: Normal colours'));
+    }
+    return out;
+  }
+  const subcatCard = (c) => `<button class="category-card" ${c.attr}>${ic('items')}<strong>${esc(c.name)}</strong><span>${esc(c.count)}</span><small>${esc(c.small)}</small></button>`;
   PAGES.categories = () => {
-    const all = db.all('items'), cats = [...new Set(all.map((i) => i.category || 'Other profiles'))].sort();
-    main.innerHTML = `<div class="page">${head('Item categories')}${tradeIntro('Browse aluminium systems, profiles and accessories by category.', [['items', 'All items']])}<div class="category-grid">${cats.map((cat) => {
-      const rows = all.filter((i) => (i.category || 'Other profiles') === cat);
-      return `<button class="category-card" data-category="${esc(cat)}">${ic('items')}<strong>${esc(cat)}</strong><span>${rows.length} item${rows.length === 1 ? '' : 's'}</span><small>${esc([...new Set(rows.map((r) => r.brand).filter(Boolean))].join(' / ') || 'Product catalogue')}</small></button>`;
-    }).join('') || '<p class="empty">Add or import items to build your category catalogue.</p>'}</div></div>`;
+    const key = location.hash.split('/')[2], group = groupLabel(key);
+    if (!group) {
+      main.innerHTML = `<div class="page">${head('Item categories')}${tradeIntro('Browse the catalogue by the same categories as the inventory. Open a category to see its own sub-categories.', [['items', 'All items']])}<div class="category-grid">${STOCK_CATEGORIES.map(([k, label]) => {
+        const subs = itemSubcats(label);
+        return `<a class="category-card" href="#/categories/${k}">${ic('items')}<strong>${esc(label)}</strong><span>${subs.length} sub-categor${subs.length === 1 ? 'y' : 'ies'}</span><small>${esc(subs.slice(0, 3).map((x) => x.name).join(' / ') + (subs.length > 3 ? ' …' : '') || 'No sub-categories yet')}</small></a>`;
+      }).join('')}</div></div>`;
+      return;
+    }
+    const subs = itemSubcats(group), canW = GT.can('write', 'items');
+    const empty = `<div class="empty category-empty"><p>No sub-categories in ${esc(group)} yet. Add catalogue items with the category group “${esc(group)}” and their sub-categories appear here.</p>${canW ? `<button class="pill-btn solid" data-act="add-items">${ic('plus')}Add item</button>` : ''}</div>`;
+    main.innerHTML = `<div class="page">${head(group)}<div class="module-intro"><p>Sub-categories of ${esc(group.toLowerCase())}.</p><div><a href="#/categories">&larr; All categories</a>${canSee('items') ? '<a href="#/items" data-allgroup="' + esc(group) + '">Items in this category &rarr;</a>' : ''}</div></div><div class="category-grid">${subs.map(subcatCard).join('')}</div>${subs.length ? '' : empty}</div>`;
   };
 
   /* ---------- module clicks ---------- */
@@ -1996,7 +2033,10 @@
     const t = e.target; let x;
     if (t.closest('[data-stop]')) return true;
     if ((x = t.closest('[data-al-price]'))) { aluminiumPriceModal(x.dataset.alPrice); return true; }
-    if ((x = t.closest('[data-category]'))) { itemCat = x.dataset.category; itemBrand = 'All'; location.hash = '#/items'; return true; }
+    if ((x = t.closest('[data-category]'))) { itemCat = x.dataset.category; itemGrp = x.dataset.group || 'All'; itemBrand = 'All'; location.hash = '#/items'; return true; }
+    if ((x = t.closest('[data-allgroup]'))) { e.preventDefault(); itemGrp = x.dataset.allgroup; itemCat = 'All'; itemBrand = 'All'; location.hash = '#/items'; return true; }
+    if ((x = t.closest('[data-igroup]'))) { itemGrp = x.dataset.igroup; itemCat = 'All'; PAGES.items(); return true; }
+    if ((x = t.closest('[data-boardcat]'))) { const [type, cat, brandKey] = x.dataset.boardcat.split('|'); wbCatBrand = brandKey; wbMode = type; wbCat = type === 'Partition' ? 'All' : cat; wbQuery = ''; location.hash = `#/stock/${GT_BOARDS.PAGE_KEY}/${brandKey}`; return true; }
     if ((x = t.closest('[data-adv]'))) { advanceDeal(x.dataset.adv); return true; }
     if ((x = t.closest('[data-rtab]'))) { rTab = x.dataset.rtab; PAGES.returns(); return true; }
     if ((x = t.closest('[data-mark]'))) { const [eid, st] = x.dataset.mark.split('|'); markAttendance(eid, st); return true; }

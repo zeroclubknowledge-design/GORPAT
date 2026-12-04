@@ -41,6 +41,16 @@ select public.make_head_admin('you@example.com');
 
 Run `supabase/004_items.sql` in the SQL Editor (after 003). It adds the Items section and registers the 314 profiles from QUANTITY TABLE.xlsx. It is safe to re-run. "Delete all records" and "Load demo data" keep the catalogue.
 
+## Item categories
+
+**Items → Item categories** opens a dropdown in the sidebar with the same categories as the inventory (Aluminium materials, Accessories, Cladding / partition boards, Wall decorative boards & panels, Wrought iron, Electrical / electronic items). Each one opens its own page of sub-categories:
+
+- **Aluminium materials**: the catalogue profile categories (Angles & sub frames, Beads, Tracks & jambs, …). Opening one lists those items.
+- **Cladding / partition boards**: the board pricing categories (cladding categories per brand and Partition: Normal colours), opening the matching brand page of the board inventory.
+- **Other categories**: the sub-categories of the catalogue items placed in that category. Each item has a **Category group** field. Existing items count as Aluminium materials, and a new item added from a category page starts in that category.
+
+No SQL migration is needed.
+
 ## Cladding / partition boards
 
 **Inventory → Stock & batches → Cladding / partition boards** is a dedicated board inventory page:

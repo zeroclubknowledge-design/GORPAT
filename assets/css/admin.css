@@ -940,3 +940,10 @@ body.auth-mode .main { padding-top: 0; }
   .wb-cat-main, .wb-cat-price { padding-left: 14px; padding-right: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .wb-switch, .wb-switch span { transition: none; } }
+
+/* item categories: top-level groups link to their own sub-category pages */
+a.category-card { color: inherit; text-decoration: none; }
+.category-card:disabled { cursor: default; }
+.category-card:disabled:hover { border-color: var(--line); transform: none; }
+.category-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 4px; }
+.item-groups { margin-bottom: 8px; }
