@@ -911,3 +911,32 @@ body.auth-mode .main { padding-top: 0; }
 .wb-legacy > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .wb-legacy .ghost { background: #fff; border: 1px solid #f2d58b; min-height: 34px; font-size: 12px; }
 .wb-legacy-item { background: #fff; border-radius: 6px; padding: 6px 10px; font-size: 12px; }
+
+/* boards: Cladding / Partition switch and priced category cards */
+.wb-switch-row { display: flex; align-items: center; gap: 12px; margin: 22px 0 -4px; }
+.wb-switch-label { font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer; user-select: none; transition: color .2s; }
+.wb-switch-label.on { color: var(--ink); }
+.wb-switch { position: relative; width: 56px; height: 30px; border-radius: 99px; background: #d9dce4; transition: background .25s var(--ease); flex: none; }
+.wb-switch span { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transition: transform .28s var(--ease); }
+.wb-switch.on { background: var(--orange); }
+.wb-switch.on span { transform: translateX(26px); }
+.wb-switch:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+.wb-cat { padding: 0; display: flex; flex-direction: column; gap: 0; }
+.wb-cat:hover { transform: none; }
+.wb-cat-main { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px 12px; text-align: left; border-radius: 10px 10px 0 0; transition: background .15s; }
+.wb-cat-main:hover { background: #fffaf6; }
+.wb-cat-main small { font-size: 11px; font-weight: 600; color: var(--muted); }
+.wb-cat-main b { font-size: clamp(17px, 1.6vw, 22px); font-weight: 700; }
+.wb-cat-main span { font-size: 11px; color: var(--muted); }
+.wb-cat-price { display: flex; flex-direction: column; gap: 6px; padding: 10px 18px 14px; border-top: 1px dashed var(--line); margin-top: auto; font-size: 12px; color: var(--ink-2); }
+.wb-cat-price em { font-style: normal; color: var(--amber); font-weight: 600; }
+.wb-price-btn { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid #ffd2b3; background: #fff6ef; color: var(--orange-d); font-size: 12px; font-weight: 700; transition: background .15s, border-color .15s; }
+.wb-price-btn svg { width: 13px; height: 13px; }
+.wb-price-btn:hover { background: #ffeadb; border-color: var(--orange); }
+.wb-price-btn:disabled { opacity: .5; cursor: default; background: #f6f6f9; border-color: var(--line); color: var(--muted); }
+.wb-form-note b { color: var(--ink); }
+@media (max-width: 760px) {
+  .wb-switch-row { justify-content: center; }
+  .wb-cat-main, .wb-cat-price { padding-left: 14px; padding-right: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .wb-switch, .wb-switch span { transition: none; } }
