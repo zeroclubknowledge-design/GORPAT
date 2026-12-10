@@ -51,7 +51,7 @@ Run `supabase/004_items.sql` in the SQL Editor (after 003). It adds the Items se
 
 No SQL migration is needed.
 
-**Accessories catalogue:** run `supabase/008_accessories_items.sql` in the SQL Editor to add the 218 accessories transcribed from the handwritten UNIT stock books (screws, compasses and stoppers, brushes, rollers, handles, keys and locks, hinges and closers, rubbers, drill bits, nets, handrail fittings and glass accessories). The colour or size is part of each name ("Door key — Black") and the stock-book pages are kept in the notes. Items that already exist with the same name or code are skipped, and re-running adds nothing twice.
+**Accessories catalogue:** run `supabase/008_accessories_items.sql` in the SQL Editor to add the 218 accessories transcribed from the handwritten UNIT stock books (screws, compasses and stoppers, brushes, rollers, handles, keys and locks, hinges and closers, rubbers, drill bits, nets, handrail fittings and glass accessories). Each item has its name and its colour / size in separate fields (Name "Door key", Colour "Black"), shown in the Colour / size column of the Items page; the stock-book pages are kept in the notes. If an earlier version of the file was already run, re-running it splits those names into name and colour. Items that already exist with the same name or code are skipped, and re-running adds nothing twice.
 
 ## Cladding / partition boards
 

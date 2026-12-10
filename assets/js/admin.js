@@ -398,7 +398,7 @@
     i != null ? { onDelete: () => { ED.doc.items.splice(i, 1); dirty(); } } : {});
     const inp = $('input[name=desc]', m);
     inp.setAttribute('list', 'pastItems');
-    const catalogue = db.all('items').filter((i) => i.active !== false).map((i) => `${i.code} — ${i.name}${i.gauge ? ` (${i.gauge}mm)` : ''}`);
+    const catalogue = db.all('items').filter((i) => i.active !== false).map((i) => `${i.code} — ${itemTitle(i)}${i.gauge ? ` (${i.gauge}mm)` : ''}`);
     m.insertAdjacentHTML('beforeend', `<datalist id="pastItems">${[...new Set(catalogue.concat(past))].map((p) => `<option value="${esc(p)}">`).join('')}</datalist>`);
     const amt = document.createElement('div'); amt.className = 'sum-line strong'; amt.style.margin = '0 0 6px';
     const upd = () => { amt.innerHTML = `<span>Amount</span><span class="tnum">${money((Number($('[name=qty]', m).value) || 0) * (Number($('[name=rate]', m).value) || 0))}</span>`; };
@@ -985,7 +985,7 @@
     warehouses: [{ name: 'name', label: 'Warehouse name', required: true }, { name: 'location', label: 'Location' },
       { name: 'type', label: 'Type', type: 'select', options: ['Ambient', 'Chilled', 'Bonded', 'Open yard'], half: true }, { name: 'manager', label: 'Manager', half: true },
       { name: 'capacity', label: 'Capacity', type: 'number', min: 0, half: true }, { name: 'unit', label: 'Unit (pallets, crates, units…)', half: true }],
-    stock: [{ name: 'item', label: 'Item', required: true, suggest: () => db.all('items').map((i) => `${i.code} — ${i.name}`) }, { name: 'sku', label: 'SKU / code', half: true }, { name: 'batch', label: 'Batch no.', half: true },
+    stock: [{ name: 'item', label: 'Item', required: true, suggest: () => db.all('items').map((i) => `${i.code} — ${itemTitle(i)}`) }, { name: 'sku', label: 'SKU / code', half: true }, { name: 'batch', label: 'Batch no.', half: true },
       { name: 'category', label: 'Stock category', type: 'select', required: true, options: () => [['', 'Select stock category'], ...STOCK_CATEGORIES.map(([, label]) => [label, label])] },
       { name: 'warehouseId', label: 'Warehouse', type: 'select', options: pick('warehouses', (w) => w.name), half: true },
       { name: 'vendorId', label: 'Supplier', type: 'select', options: pick('vendors', (v) => v.name), half: true },
@@ -1492,12 +1492,14 @@
   const categorizeItem = (name) => { for (const [c, re] of ITEM_CATS) if (re.test(name || '')) return c; return 'Other profiles'; };
   const ITEM_CAT_ORDER = ITEM_CATS.map((c) => c[0]).concat('Other profiles');
   const itemCats = () => { const set = new Set(ITEM_CAT_ORDER); db.all('items').forEach((i) => i.category && set.add(i.category)); return [...set]; };
-  const itemKey = (i) => [i.code, i.gauge ?? '', i.length ?? '', i.name || '', i.weight ?? ''].join('|');
+  const itemKey = (i) => [i.code, i.gauge ?? '', i.length ?? '', i.name || '', i.weight ?? '', i.colour || ''].join('|');
+  const itemTitle = (i) => (i.colour ? `${i.name} (${i.colour})` : i.name || '');
   const dec = (n, d = 3) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('en-NG', { maximumFractionDigits: d }));
 
   FIELDS.items = [
     { name: 'code', label: 'Code', required: true, half: true, placeholder: 'e.g. SK-N5001' }, { name: 'brand', label: 'Brand', half: true, suggest: () => [...new Set(db.all('items').map((i) => i.brand).filter(Boolean))] },
-    { name: 'name', label: 'Name / description', required: true, placeholder: 'e.g. double track' },
+    { name: 'name', label: 'Name / description', required: true, half: true, placeholder: 'e.g. double track' },
+    { name: 'colour', label: 'Colour / size', half: true, placeholder: 'e.g. Black, Gold, 10x½', suggest: () => [...new Set(db.all('items').map((i) => i.colour).filter(Boolean))].sort() },
     { name: 'group', label: 'Category group', type: 'select', options: STOCK_CATEGORIES.map(([, label]) => label) },
     { name: 'category', label: 'Sub-category (aluminium: leave blank to sort automatically)', suggest: itemCats },
     { name: 'gauge', nullable: true, label: 'Gauge (mm)', type: 'number', min: 0, step: 'any', half: true }, { name: 'length', nullable: true, label: 'Length (m)', type: 'number', min: 0, step: 'any', half: true },
@@ -1510,6 +1512,7 @@
   TITLES.items = 'item';
   HOOK.items = (d) => {
     d.code = (d.code || '').trim(); d.name = (d.name || '').replace(/\s+/g, ' ').trim();
+    d.colour = (d.colour || '').replace(/\s+/g, ' ').trim(); if (!d.colour) delete d.colour;
     d.group = itemGroup(d);
     d.category = (d.category || '').trim() || (d.group === ITEM_GROUP_DEFAULT ? categorizeItem(d.name) : 'General');
     d.active = d.active !== 'false' && d.active !== false;
@@ -1537,9 +1540,9 @@
       extraTop: subhead('Product catalogue: aluminium profiles by category, with gauge, length and weight. Used when writing quotations, invoices and stock.')
         + kpiRow([['Items', num(all.length), `${all.filter((i) => i.active === false).length} discontinued`, true], ['Categories', cats.length], ['Brands', brands.length || '—'], ['Showing', num(rows.length), itemCat === 'All' ? 'all categories' : itemCat]])
         + groupSeg + chips + brandSeg,
-      columns: [{ label: 'Code', get: (r) => r.code }, { label: 'Name', get: (r) => r.name || '—' }, { label: 'Category', get: (r) => r.category || '—' }, ...(groups.length > 1 && itemGrp === 'All' ? [{ label: 'Group', get: (r) => itemGroup(r) }] : []), { label: 'Brand', get: (r) => r.brand || '—' },
-        { label: 'Gauge (mm)', r: true, get: (r) => dec(r.gauge, 2) }, { label: 'Length (m)', r: true, get: (r) => dec(r.length, 2) },
-        { label: 'Wt/pc (kg)', r: true, get: (r) => dec(r.weight, 3) }, { label: 'Pcs/ton', r: true, get: (r) => dec(r.pcsPerTon, 0) },
+      columns: [{ label: 'Code', get: (r) => r.code }, { label: 'Name', get: (r) => r.name || '—' }, { label: 'Colour / size', get: (r) => r.colour || '—' }, { label: 'Category', get: (r) => r.category || '—' }, ...(groups.length > 1 && itemGrp === 'All' ? [{ label: 'Group', get: (r) => itemGroup(r) }] : []), { label: 'Brand', get: (r) => r.brand || '—' },
+        ...(itemGrp === 'All' || itemGrp === ITEM_GROUP_DEFAULT ? [{ label: 'Gauge (mm)', r: true, get: (r) => dec(r.gauge, 2) }, { label: 'Length (m)', r: true, get: (r) => dec(r.length, 2) },
+        { label: 'Wt/pc (kg)', r: true, get: (r) => dec(r.weight, 3) }, { label: 'Pcs/ton', r: true, get: (r) => dec(r.pcsPerTon, 0) }] : []),
         { label: 'Status', html: true, get: (r) => (r.active === false ? chip('Draft', 'Discontinued') : chip('Paid', 'Active')) }] });
   };
 
@@ -1657,7 +1660,7 @@
   const tradeDate = { name: 'date', label: 'Date', type: 'date', required: true, half: true };
   const tradeRef = { name: 'ref', label: 'Reference', required: true, half: true };
   const tradeNotes = { name: 'notes', label: 'Notes', type: 'textarea', rows: 3 };
-  const tradeItem = { name: 'item', label: 'Item / profile description', required: true, suggest: () => db.all('items').filter((i) => i.active !== false).map((i) => `${i.code} - ${i.name}`) };
+  const tradeItem = { name: 'item', label: 'Item / profile description', required: true, suggest: () => db.all('items').filter((i) => i.active !== false).map((i) => `${i.code} - ${itemTitle(i)}`) };
   const tradeQty = { name: 'qty', label: 'Quantity', type: 'number', required: true, min: 0.001, step: 'any', half: true };
   const tradeUnit = { name: 'unit', label: 'Unit', type: 'select', options: ['pc', 'length', 'kg', 'ton', 'bundle', 'set'], half: true };
   const tradeStatus = (options) => ({ name: 'status', label: 'Status', type: 'select', options, half: true });
