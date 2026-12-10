@@ -18,8 +18,8 @@ begin;
 
 insert into public.records (col, id, data, created_by, updated_by)
 select 'items',
-       -- same id as the earlier version of this file, so a re-run updates instead of duplicating
-       'it_acc_' || substr(md5(lower(v.name || case when v.colour <> '' then ' — ' || v.colour else '' end)), 1, 16),
+       -- id: "it_" + letters/digits only (records_id_check); derived from name + colour, so a re-run updates instead of duplicating
+       'it_acc' || substr(md5(lower(v.name || case when v.colour <> '' then ' — ' || v.colour else '' end)), 1, 16),
        jsonb_strip_nulls(jsonb_build_object('code', v.code, 'name', v.name, 'colour', nullif(v.colour, ''), 'group', 'Accessories',
                           'category', v.cat, 'unit', 'pc', 'active', true, 'notes', v.note, 'source', 'UNIT stock books')),
        null, null
@@ -246,7 +246,7 @@ from (values
 where not exists (
   select 1 from public.records r
    where r.col = 'items'
-     and r.id <> 'it_acc_' || substr(md5(lower(v.name || case when v.colour <> '' then ' — ' || v.colour else '' end)), 1, 16)
+     and r.id <> 'it_acc' || substr(md5(lower(v.name || case when v.colour <> '' then ' — ' || v.colour else '' end)), 1, 16)
      and (lower(coalesce(r.data->>'code', '')) = lower(v.code)
           or (lower(regexp_replace(btrim(coalesce(r.data->>'name', '')), '\s+', ' ', 'g')) = lower(v.name)
               and lower(btrim(coalesce(r.data->>'colour', ''))) = lower(v.colour))
