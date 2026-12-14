@@ -53,6 +53,8 @@ No SQL migration is needed.
 
 **Accessories catalogue:** run `supabase/008_accessories_items.sql` in the SQL Editor to add the 218 accessories transcribed from the handwritten UNIT stock books (screws, compasses and stoppers, brushes, rollers, handles, keys and locks, hinges and closers, rubbers, drill bits, nets, handrail fittings and glass accessories). Each item has its name and its colour / size in separate fields (Name "Door key", Colour "Black"), shown in the Colour / size column of the Items page; the stock-book pages are kept in the notes. If an earlier version of the file was already run, re-running it splits those names into name and colour. Items that already exist with the same name or code are skipped, and re-running adds nothing twice.
 
+**Colours:** the Items page has a Colour column (with a small swatch) and a separate Size / type column; Length, Wt/pc and Pcs/ton are no longer shown there (aluminium stock still records them for tonnage). The colour box on the item form suggests plain colours plus every colour from the Tinong chart (NT01–NT57) and the JX chart printed under the Ella Bond and GORPAT covers (JX-8801–JX-8894); the list is in `assets/js/colours.js`. The board form suggests the Tinong chart for Tinong and the JX chart for Ella. Run `supabase/009_item_colour_size.sql` once to move the sizes that 008 put in the colour field (10x½, Big, Foreign, …) into Size / type.
+
 ## Cladding / partition boards
 
 **Inventory → Stock & batches → Cladding / partition boards** is a dedicated board inventory page:

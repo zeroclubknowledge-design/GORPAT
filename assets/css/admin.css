@@ -947,3 +947,8 @@ a.category-card { color: inherit; text-decoration: none; }
 .category-card:disabled:hover { border-color: var(--line); transform: none; }
 .category-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 4px; }
 .item-groups { margin-bottom: 8px; }
+
+/* colour cell on the Items page: approximate chart swatch + colour name */
+.clr { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.clr i { width: 14px; height: 14px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+.clr i.clr-none { background: repeating-linear-gradient(45deg, #fff 0 3px, #e5e8ee 3px 6px); }

@@ -92,7 +92,7 @@
     if (f.type === 'select') input = `<select name="${f.name}" ${req}>${(typeof f.options === 'function' ? f.options() : f.options).map((o) => { const [ov, ol] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(ov)}" ${String(ov) === String(val) ? 'selected' : ''}>${esc(ol)}</option>`; }).join('')}</select>`;
     else if (f.type === 'textarea') input = `<textarea name="${f.name}" rows="${f.rows || 3}" ${req}>${esc(val)}</textarea>`;
     else input = `<input name="${f.name}" type="${f.type || 'text'}" value="${esc(val)}" ${f.step ? `step="${f.step}"` : ''} ${f.min != null ? `min="${f.min}"` : ''} placeholder="${esc(f.placeholder || '')}" ${f.suggest ? `list="dl-${f.name}" autocomplete="off"` : ''} ${req}>`
-      + (f.suggest ? `<datalist id="dl-${f.name}">${f.suggest().map((o) => `<option value="${esc(o)}">`).join('')}</datalist>` : '');
+      + (f.suggest ? `<datalist id="dl-${f.name}">${f.suggest().map((o) => (typeof o === 'object' ? `<option value="${esc(o.value)}" label="${esc(o.label || '')}">` : `<option value="${esc(o)}">`)).join('')}</datalist>` : '');
     return `<label class="fld">${esc(f.label)}${input}</label>`;
   }
   function formModal(title, fields, rec, onSave, { onDelete, extraLeft = '' } = {}) {
@@ -1492,18 +1492,24 @@
   const categorizeItem = (name) => { for (const [c, re] of ITEM_CATS) if (re.test(name || '')) return c; return 'Other profiles'; };
   const ITEM_CAT_ORDER = ITEM_CATS.map((c) => c[0]).concat('Other profiles');
   const itemCats = () => { const set = new Set(ITEM_CAT_ORDER); db.all('items').forEach((i) => i.category && set.add(i.category)); return [...set]; };
-  const itemKey = (i) => [i.code, i.gauge ?? '', i.length ?? '', i.name || '', i.weight ?? '', i.colour || ''].join('|');
-  const itemTitle = (i) => (i.colour ? `${i.name} (${i.colour})` : i.name || '');
+  const itemKey = (i) => [i.code, i.gauge ?? '', i.length ?? '', i.name || '', i.weight ?? '', i.colour || '', i.size || ''].join('|');
+  const itemTitle = (i) => { const { colour, size } = GT_COLOURS.split(i); const x = [colour, size].filter(Boolean).join(', '); return x ? `${i.name} (${x})` : i.name || ''; };
+  // colour cell: a small swatch (approximate chip colour) + the saved name
+  const colourCell = (r) => { const c = GT_COLOURS.split(r).colour; if (!c) return '<span style="color:var(--muted)">—</span>'; const h = GT_COLOURS.hexOf(c);
+    return `<span class="clr">${h ? `<i style="background:${h}"></i>` : '<i class="clr-none"></i>'}${esc(c)}</span>`; };
+  // colour suggestions: plain colours, then the Tinong and JX charts, then any other colour already used
+  const colourSuggest = () => { const known = new Set(GT_COLOURS.OPTIONS.map((o) => o.value.toLowerCase()));
+    return GT_COLOURS.OPTIONS.map((o) => ({ value: o.value, label: o.chart }))
+      .concat([...new Set(db.all('items').map((i) => GT_COLOURS.split(i).colour).filter((c) => c && !known.has(c.toLowerCase())))].sort().map((v) => ({ value: v, label: 'Used before' }))); };
   const dec = (n, d = 3) => (n === null || n === undefined || n === '' ? '—' : Number(n).toLocaleString('en-NG', { maximumFractionDigits: d }));
 
   FIELDS.items = [
     { name: 'code', label: 'Code', required: true, half: true, placeholder: 'e.g. SK-N5001' }, { name: 'brand', label: 'Brand', half: true, suggest: () => [...new Set(db.all('items').map((i) => i.brand).filter(Boolean))] },
     { name: 'name', label: 'Name / description', required: true, half: true, placeholder: 'e.g. double track' },
-    { name: 'colour', label: 'Colour / size', half: true, placeholder: 'e.g. Black, Gold, 10x½', suggest: () => [...new Set(db.all('items').map((i) => i.colour).filter(Boolean))].sort() },
+    { name: 'colour', label: 'Colour (type to search the charts)', half: true, placeholder: 'e.g. Black, NT12 Black, JX-8823', suggest: colourSuggest },
+    { name: 'size', label: 'Size / type', half: true, placeholder: 'e.g. 10x½, Big, Foreign' }, { name: 'gauge', nullable: true, label: 'Gauge (mm, aluminium)', type: 'number', min: 0, step: 'any', half: true },
     { name: 'group', label: 'Category group', type: 'select', options: STOCK_CATEGORIES.map(([, label]) => label) },
     { name: 'category', label: 'Sub-category (aluminium: leave blank to sort automatically)', suggest: itemCats },
-    { name: 'gauge', nullable: true, label: 'Gauge (mm)', type: 'number', min: 0, step: 'any', half: true }, { name: 'length', nullable: true, label: 'Length (m)', type: 'number', min: 0, step: 'any', half: true },
-    { name: 'weight', nullable: true, label: 'Weight per piece (kg)', type: 'number', min: 0, step: 'any', half: true }, { name: 'pcsPerTon', nullable: true, label: 'Pieces per ton', type: 'number', min: 0, step: 'any', half: true },
     { name: 'unit', label: 'Unit', type: 'select', options: ['pc', 'length', 'kg', 'ton', 'bundle', 'set'], half: true }, { name: 'price', nullable: true, label: 'Unit price (optional)', type: 'number', min: 0, step: 'any', half: true },
     { name: 'active', label: 'Status', type: 'select', options: [['true', 'Active'], ['false', 'Discontinued']] }, { name: 'notes', label: 'Notes', type: 'textarea', rows: 2 },
   ];
@@ -1512,7 +1518,11 @@
   TITLES.items = 'item';
   HOOK.items = (d) => {
     d.code = (d.code || '').trim(); d.name = (d.name || '').replace(/\s+/g, ' ').trim();
-    d.colour = (d.colour || '').replace(/\s+/g, ' ').trim(); if (!d.colour) delete d.colour;
+    d.colour = (d.colour || '').replace(/\s+/g, ' ').trim(); d.size = (d.size || '').replace(/\s+/g, ' ').trim();
+    if (GT_COLOURS.isSize(d.colour) && !d.size) { d.size = d.colour; d.colour = ''; } // a size typed into the colour box
+    const opt = GT_COLOURS.find(d.colour); if (opt) d.colour = opt.value; // same spelling as the chart
+    // empty strings (not delete) so an edit really clears an old value: db.update merges
+    d.colour = d.colour || ''; d.size = d.size || '';
     d.group = itemGroup(d);
     d.category = (d.category || '').trim() || (d.group === ITEM_GROUP_DEFAULT ? categorizeItem(d.name) : 'General');
     d.active = d.active !== 'false' && d.active !== false;
@@ -1537,12 +1547,11 @@
     const brandSeg = brands.length > 1 ? `<div class="seg item-brands">${['All'].concat(brands).map((b) => `<button data-ibrand="${esc(b)}" class="${itemBrand === b ? 'on' : ''}">${b === 'All' ? 'All brands' : esc(b)}</button>`).join('')}</div>` : '';
     tablePage({ key: 'it', title: 'Items', col: 'items', rows, addLabel: 'NEW ITEM',
       tabs: canW ? '<button class="ghost import-btn" data-act="import-items">Import spreadsheet</button>' : '',
-      extraTop: subhead('Product catalogue: aluminium profiles by category, with gauge, length and weight. Used when writing quotations, invoices and stock.')
-        + kpiRow([['Items', num(all.length), `${all.filter((i) => i.active === false).length} discontinued`, true], ['Categories', cats.length], ['Brands', brands.length || '—'], ['Showing', num(rows.length), itemCat === 'All' ? 'all categories' : itemCat]])
+      extraTop: subhead('Product catalogue: aluminium profiles and accessories by category, with colour and size. Used when writing quotations, invoices and stock.')
+        + kpiRow([['Items', num(all.length), `${all.filter((i) => i.active === false).length} discontinued`, true], ['Categories', cats.length], ['No colour yet', num(all.filter((i) => !GT_COLOURS.split(i).colour).length), 'open an item to pick one'], ['Showing', num(rows.length), itemCat === 'All' ? 'all categories' : itemCat]])
         + groupSeg + chips + brandSeg,
-      columns: [{ label: 'Code', get: (r) => r.code }, { label: 'Name', get: (r) => r.name || '—' }, { label: 'Colour / size', get: (r) => r.colour || '—' }, { label: 'Category', get: (r) => r.category || '—' }, ...(groups.length > 1 && itemGrp === 'All' ? [{ label: 'Group', get: (r) => itemGroup(r) }] : []), { label: 'Brand', get: (r) => r.brand || '—' },
-        ...(itemGrp === 'All' || itemGrp === ITEM_GROUP_DEFAULT ? [{ label: 'Gauge (mm)', r: true, get: (r) => dec(r.gauge, 2) }, { label: 'Length (m)', r: true, get: (r) => dec(r.length, 2) },
-        { label: 'Wt/pc (kg)', r: true, get: (r) => dec(r.weight, 3) }, { label: 'Pcs/ton', r: true, get: (r) => dec(r.pcsPerTon, 0) }] : []),
+      columns: [{ label: 'Code', get: (r) => r.code }, { label: 'Name', get: (r) => r.name || '—' }, { label: 'Colour', html: true, get: colourCell }, { label: 'Size / type', get: (r) => GT_COLOURS.split(r).size || '—' }, { label: 'Category', get: (r) => r.category || '—' }, ...(groups.length > 1 && itemGrp === 'All' ? [{ label: 'Group', get: (r) => itemGroup(r) }] : []), { label: 'Brand', get: (r) => r.brand || '—' },
+        ...(itemGrp === 'All' || itemGrp === ITEM_GROUP_DEFAULT ? [{ label: 'Gauge (mm)', r: true, get: (r) => dec(r.gauge, 2) }] : []),
         { label: 'Status', html: true, get: (r) => (r.active === false ? chip('Draft', 'Discontinued') : chip('Paid', 'Active')) }] });
   };
 
@@ -1948,7 +1957,9 @@
       $('[data-wbtypenote]', f).innerHTML = `${typeNote}Unit price: <b>${price == null ? 'not set yet' : wbMoney(price) + ' per sheet'}</b>, the ${esc(b.name)} ${type.toLowerCase()} ${esc(cat.toLowerCase())} price. ${price == null ? 'Set it on the category card after adding this colour.' : 'Change it on the category card.'}`;
       const known = wbRows().filter((r) => r.brand === b.name && r.boardType === type && r.boardCategory === cat).map((r) => r.finish);
       const examples = b.origin === 'Local' && type === 'Cladding' ? (WB.EXAMPLES[cat] || []) : [];
-      $('#wb-finishes', f).innerHTML = [...new Set(examples.concat(known))].map((v) => `<option value="${esc(v)}">`).join('');
+      const chart = b.name === 'Tinong' ? GT_COLOURS.tinong() : b.name === 'Ella' ? GT_COLOURS.jx() : [];
+      $('#wb-finishes', f).innerHTML = [...new Set(examples.concat(known))].map((v) => `<option value="${esc(v)}">`).join('')
+        + chart.filter((o) => !known.includes(o.value)).map((o) => `<option value="${esc(o.value)}" label="${esc(o.chart)}">`).join('');
     }
     el('brand').addEventListener('change', sync); el('boardType').addEventListener('change', sync); el('boardCategory').addEventListener('change', sync);
     sync();
