@@ -14,6 +14,7 @@ test('Postgres stock transactions: balances, reservations, retries, rollback and
     const boardSQL = fs.readFileSync('supabase/007_board_unit_prices.sql', 'utf8');
     await db.exec(boardSQL.slice(boardSQL.indexOf('create or replace function'), boardSQL.indexOf('-- existing partition records')));
     await db.exec(fs.readFileSync('supabase/010_inventory_movements.sql', 'utf8'));
+    await db.exec(fs.readFileSync('supabase/011_sales_order_items.sql', 'utf8'));
     await db.query(`insert into public.records values ('stock','st_test',$1,now())`, [JSON.stringify({ id: 'st_test', item: 'Handle', unit: 'pc', qty: 100, damagedQty: 5 })]);
     const post = (id, kind, qty, stock = 'st_test') => db.query('select public.post_inventory($1,$2,$3,$4,$5,$6) result', [id, stock, kind, qty, 'REF-1', 'Test posting']);
     const balance = async () => (await db.query("select data from public.records where id='st_test'")).rows[0].data;
@@ -87,8 +88,24 @@ test('Postgres stock transactions: balances, reservations, retries, rollback and
     await db.exec('reset role');
     await assert.rejects(db.exec(`update public.records set data=data||'{"inventoryPosted":true}' where id='pa_excess'`),/Use Post to stock/);
     await assert.rejects(db.exec(`delete from public.records where id='it_handle'`),/stock history/);
+    await insert('items','it_rail',{name:'Profile by metre',unit:'m'});
+    await insert('stock','st_rail',{itemId:'it_rail',warehouseId:'wh_a',unit:'m',qty:10});
+    const multiLines = [{id:'li_handles',desc:'Handles',itemId:'it_handle',qty:2,unit:'pc',rate:50},{id:'li_rail',desc:'Profile by metre',itemId:'it_rail',qty:4.5,unit:'m',rate:100}];
+    await insert('sales_orders','so_multi',{status:'Confirmed',items:multiLines});
+    await insert('packages','pa_multione',{orderId:'so_multi',orderLineId:'li_handles',stockId:'st_test',warehouseId:'wh_a',ref:'PKG-M1',status:'Not shipped',qty:2,unit:'pc'});
+    await document('packages','pa_multione');
+    await insert('packages','pa_multitwo',{orderId:'so_multi',orderLineId:'li_rail',stockId:'st_rail',warehouseId:'wh_a',ref:'PKG-M2',status:'Not shipped',qty:4.5,unit:'m'});
+    await document('packages','pa_multitwo');
+    assert.equal((await db.query("select data from public.records where id='st_rail'")).rows[0].data.qty,5.5);
+    await insert('packages','pa_multiexcess',{orderId:'so_multi',orderLineId:'li_rail',stockId:'st_rail',warehouseId:'wh_a',ref:'PKG-M3',status:'Not shipped',qty:0.5,unit:'m'});
+    await assert.rejects(document('packages','pa_multiexcess'),/item remaining quantity/);
+    await insert('packages','pa_multimissing',{orderId:'so_multi',stockId:'st_test',warehouseId:'wh_a',ref:'PKG-M4',status:'Not shipped',qty:1,unit:'pc'});
+    await assert.rejects(document('packages','pa_multimissing'),/exact sales order item/);
+    await assert.rejects(db.query("update public.records set data=data||$1 where id='so_multi'",[JSON.stringify({items:[{...multiLines[0],qty:99},multiLines[1]]})]),/dispatched order/);
+    await assert.rejects(insert('sales_orders','so_invalid',{status:'Draft',items:[{...multiLines[0],qty:-1}]}),/Check each sale item/);
     await db.exec(fs.readFileSync('supabase/010_inventory_movements.sql', 'utf8'));
-    assert.equal((await balance()).qty,10,'reapplying the migration preserves existing balances');
+    await db.exec(fs.readFileSync('supabase/011_sales_order_items.sql', 'utf8'));
+    assert.equal((await balance()).qty,8,'reapplying migrations preserves existing balances');
   } finally { await db.close(); }
 });
 

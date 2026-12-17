@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+let chromium;
+try { ({ chromium } = require(process.env.GORPAT_PLAYWRIGHT || 'playwright')); } catch (_) {}
+test('multiple items stay in one customer sale until a single save', { skip: !chromium || !process.env.GORPAT_UI_URL ? 'Local mocked preview and Playwright are required.' : false }, async () => {
+  const preview = process.env.GORPAT_UI_URL, url = new URL(preview);
+  assert.ok(['localhost','127.0.0.1'].includes(url.hostname) && url.pathname.endsWith('/_preview.html'));
+  const browser = await chromium.launch({ executablePath: process.env.GORPAT_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width:1440, height:1000 } });
+    await page.route('https://fonts.googleapis.com/**', route => route.abort());
+    await page.route('https://fonts.gstatic.com/**', route => route.abort());
+    const errors=[]; page.on('pageerror', e=>errors.push(e.message));
+    await page.goto(preview+'#/salesorders'); await page.locator('.head-new').waitFor();
+    await page.evaluate(()=>{
+      GT.db.insert('items',{id:'it_uitesthandle',code:'HD-1',name:'Handle',unit:'pc',price:500});
+      GT.db.insert('items',{id:'it_uitestrail',code:'AL-1',name:'Profile',unit:'m',price:1000});
+      window.salesWrites=[]; const mockFetch=window.fetch;
+      window.fetch=(url,options={})=>{if(options.method==='POST' && String(url).includes('/records')) {const record=JSON.parse(options.body);if(record.col==='sales_orders')window.salesWrites.push(record);}return mockFetch(url,options);};
+    });
+    await page.locator('.head-new').click();
+    await page.locator('[name=clientId]').evaluate(el=>{el.selectedIndex=1;el.dispatchEvent(new Event('change',{bubbles:true}));});
+    const customer=await page.locator('[name=clientId]').inputValue();
+    const rows=page.locator('[data-sale-lines] > .sale-item');
+    await rows.nth(0).locator('[name=lineItemId]').evaluate(el=>{el.value='it_uitesthandle';el.dispatchEvent(new Event('change',{bubbles:true}));});
+    await rows.nth(0).locator('[name=lineQty]').fill('3');
+    await page.getByRole('button',{name:'Add another item',exact:true}).click();
+    await rows.nth(1).locator('[name=lineItemId]').evaluate(el=>{el.value='it_uitestrail';el.dispatchEvent(new Event('change',{bubbles:true}));});
+    await rows.nth(1).locator('[name=lineQty]').fill('3.5');
+    assert.equal(await rows.nth(0).locator('[name=lineQty]').inputValue(),'3');
+    assert.equal(await page.evaluate(()=>window.salesWrites.length),0,'adding items must not save separate sales');
+    assert.equal(await page.locator('[data-sale-total]').textContent(),await page.evaluate(()=>GT.money(5000)));
+    await page.getByRole('button',{name:'Add another item',exact:true}).click();
+    await rows.nth(2).locator('[name=lineDesc]').fill('Extra item');
+    await rows.nth(2).locator('[data-line-remove]').click();
+    assert.equal(await rows.count(),2);
+    await page.getByRole('button',{name:'Save sale',exact:true}).click();
+    await page.locator('#modal').waitFor({state:'hidden'});
+    const writes=await page.evaluate(()=>window.salesWrites);
+    assert.equal(writes.length,1);assert.equal(writes[0].data.clientId,customer);assert.equal(writes[0].data.items.length,2);
+    assert.deepEqual(writes[0].data.items.map(l=>[l.qty,l.unit,l.rate]),[[3,'pc',500],[3.5,'m',1000]]);
+    await page.locator(`tr[data-edit="sales_orders:${writes[0].id}"]`).click();
+    assert.equal(await rows.count(),2,'reopening the sale keeps both items');
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth),true,'the multi-item form must fit on a phone');
+    await page.setViewportSize({width:1440,height:1000});
+    await page.getByRole('button',{name:'Cancel',exact:true}).click();
+    await page.evaluate(()=>location.hash='#/invoices/new');
+    await page.locator('[data-act=item]').click();
+    await page.locator('#modal [name=desc]').fill('First invoice item');
+    await page.getByRole('button',{name:'Add & add another',exact:true}).click();
+    await page.locator('#modal [name=desc]').waitFor();
+    assert.equal(await page.locator('#modal [name=desc]').inputValue(),'');
+    await page.locator('#modal [name=desc]').fill('Second invoice item');
+    await page.locator('#modal').getByRole('button',{name:'Add item',exact:true}).click();
+    await page.locator('#modal').waitFor({state:'hidden'});
+    assert.ok((await page.locator('main').textContent()).includes('First invoice item'));
+    assert.ok((await page.locator('main').textContent()).includes('Second invoice item'));
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+});

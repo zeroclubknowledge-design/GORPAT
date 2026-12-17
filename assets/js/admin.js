@@ -70,7 +70,10 @@
 
   /* ---------------- modal ---------------- */
   const modalEl = $('#modal');
-  function modal(title, body, { wide = false, onOpen } = {}) {
+  const modalParents = [];
+  function modal(title, body, { wide = false, onOpen, preserveParent = false } = {}) {
+    if (preserveParent && !modalEl.hidden && modalEl.firstElementChild) modalParents.push(modalEl.firstElementChild);
+    else modalParents.length = 0;
     modalEl.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}<button type="button" data-close aria-label="Close">×</button></h3>${body}</div>`;
     modalEl.hidden = false;
     const m = $('.modal', modalEl);
@@ -79,11 +82,16 @@
     if (onOpen) onOpen(m);
     return m;
   }
-  function closeModal() { modalEl.hidden = true; modalEl.innerHTML = ''; }
+  function closeModal(all = false) {
+    if (all) modalParents.length = 0;
+    const parent = modalParents.pop();
+    if (parent) { modalEl.replaceChildren(parent); modalEl.hidden = false; return; }
+    modalEl.hidden = true; modalEl.innerHTML = '';
+  }
   modalEl.addEventListener('mousedown', (e) => { if (e.target === modalEl) closeModal(); });
   modalEl.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modalEl.hidden) closeModal(); });
-  window.addEventListener('hashchange', () => { if (!modalEl.hidden) closeModal(); });
+  window.addEventListener('hashchange', () => { if (!modalEl.hidden) closeModal(true); });
 
   function field(f, v) {
     const val = v ?? f.default ?? '';
@@ -95,14 +103,14 @@
       + (f.suggest ? `<datalist id="dl-${f.name}">${f.suggest().map((o) => (typeof o === 'object' ? `<option value="${esc(o.value)}" label="${esc(o.label || '')}">` : `<option value="${esc(o)}">`)).join('')}</datalist>` : '');
     return `<label class="fld">${esc(f.label)}${input}</label>`;
   }
-  function formModal(title, fields, rec, onSave, { onDelete, extraLeft = '' } = {}) {
+  function formModal(title, fields, rec, onSave, { onDelete, extraLeft = '', preserveParent = false } = {}) {
     const rows = [];
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i];
       if (f.half && fields[i + 1] && fields[i + 1].half) { rows.push(`<div class="fld-row">${field(f, rec[f.name])}${field(fields[i + 1], rec[fields[i + 1].name])}</div>`); i++; }
       else rows.push(field(f, rec[f.name]));
     }
-    const m = modal(title, `<form novalidate>${rows.join('')}<div class="modal-foot">${onDelete ? '<button type="button" class="ghost danger left" data-del>Delete</button>' : extraLeft}<button type="button" class="ghost" data-close>Cancel</button><button class="pill-btn solid" type="submit">Save</button></div></form>`);
+    const m = modal(title, `<form novalidate>${rows.join('')}<div class="modal-foot">${onDelete ? '<button type="button" class="ghost danger left" data-del>Delete</button>' : extraLeft}<button type="button" class="ghost" data-close>Cancel</button><button class="pill-btn solid" type="submit">Save</button></div></form>`, { preserveParent });
     const form = $('form', m);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -112,7 +120,7 @@
       if (!form.checkValidity()) { form.reportValidity(); return; }
       const data = Object.fromEntries(new FormData(form));
       fields.forEach((f) => { if (f.type === 'number') data[f.name] = f.nullable && String(data[f.name] ?? '').trim() === '' ? null : Number(data[f.name]) || 0; });
-      try { onSave(data); closeModal(); } catch (err) { toast(err.message); }
+      try { onSave(data); if (modalEl.contains(m)) closeModal(); } catch (err) { toast(err.message); }
     });
     if (onDelete) $('[data-del]', m).addEventListener('click', () => { if (confirm('Delete this record? This cannot be undone.')) { onDelete(); closeModal(); } });
     return m;
@@ -187,8 +195,9 @@
       ? `<button class="pill-btn solid head-new" data-act="${create.act}">${ic('plus')}${esc(create.label.charAt(0) + create.label.slice(1).toLowerCase())}</button>` : '';
     const page = location.hash.split('/')[1] || 'overview';
     const stockTools = page === 'stock' ? `<button class="ghost" data-inventory="history">Stock movements</button>${GT.can('write', 'stock') ? '<button class="pill-btn solid" data-inventory="post">Receive / issue stock</button>' : ''}` : '';
+    const customerTool = page === 'salesorders' && GT.can('write', 'clients') ? '<button class="ghost" data-new-customer>New customer</button>' : '';
     const excel = page !== 'account' && page !== 'settings' && canSee(page) ? '<button class="pill-btn excel-btn" data-act="export-excel">Export Excel</button>' : '';
-    return `<div class="page-head"><h1>${esc(title)}</h1><div class="head-tools">${stockTools}${excel}${newBtn}<button class="round" data-act="search" aria-label="Search">${ic('search')}</button></div></div>`;
+    return `<div class="page-head"><h1>${esc(title)}</h1><div class="head-tools">${stockTools}${customerTool}${excel}${newBtn}<button class="round" data-act="search" aria-label="Search">${ic('search')}</button></div></div>`;
   }
   const FAB_COL = { 'new-invoices': 'invoices', 'new-quotations': 'quotations', 'add-clients': 'clients', 'add-vendors': 'vendors', 'add-procurement': 'procurement', 'add-expenses': 'expenses', 'add-payments': 'payments', 'run-payroll': 'payroll' };
   const colOfAct = (act) => FAB_COL[act] || (/^add-/.test(act) && act !== 'add-staff' ? act.slice(4) : null);
@@ -196,6 +205,16 @@
 
   /* ---------------- mobile menu ---------------- */
   const sideEl = $('#side'), menuBtn = $('#menuBtn');
+  let sidebarCollapsed = false;
+  try { sidebarCollapsed = localStorage.getItem('gt.sidebarCollapsed') === 'true'; } catch (_) { /* Storage may be disabled. */ }
+  function syncSidebar() {
+    const desktop = window.matchMedia('(min-width: 761px)').matches;
+    document.body.classList.toggle('sidebar-collapsed', desktop && sidebarCollapsed);
+    sideEl.inert = desktop && sidebarCollapsed;
+    const toggle = $('[data-sidebar-toggle]');
+    if (toggle) { toggle.setAttribute('aria-expanded', String(!sidebarCollapsed)); toggle.setAttribute('aria-label', sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'); toggle.title = sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'; }
+  }
+  syncSidebar();
   function setMenu(open) {
     sideEl.classList.toggle('open', open);
     document.body.classList.toggle('menu-open', open);
@@ -206,7 +225,7 @@
   $('#sideNav').addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
   window.addEventListener('hashchange', () => setMenu(false));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sideEl.classList.contains('open')) { setMenu(false); menuBtn.focus(); } });
-  window.matchMedia('(min-width: 761px)').addEventListener('change', (m) => { if (m.matches) setMenu(false); });
+  window.matchMedia('(min-width: 761px)').addEventListener('change', (m) => { if (m.matches) setMenu(false); syncSidebar(); });
 
   /* ---------------- router ---------------- */
   let ED = null; // editor working state
@@ -228,9 +247,11 @@
     let bar = $('#workspaceBar');
     if (!bar) { bar = document.createElement('header'); bar.id = 'workspaceBar'; bar.className = 'workspace-bar'; main.before(bar); }
     const label = NAV.flatMap(([, items]) => items).find(([key]) => key === page);
-    bar.innerHTML = `<div class="workspace-context"><span class="workspace-label">GORPAT WORKSPACE</span><span>${esc(label ? label[1] : 'Overview')}</span></div><button class="workspace-search" data-workspace-search>${ic('search')}<span>Search your business</span><kbd>/</kbd></button><a class="workspace-account" href="#/account"><span class="workspace-avatar">${esc((GT.user.name || GT.user.email || 'G').charAt(0).toUpperCase())}</span><span>${esc(GT.user.name || 'My account')}<small>${esc(GT.roleLabel(GT.user.role))}</small></span></a>`;
+    bar.innerHTML = `<button class="sidebar-toggle" data-sidebar-toggle aria-controls="side">${ic('chevR')}</button><div class="workspace-context"><span class="workspace-label">GORPAT WORKSPACE</span><span>${esc(label ? label[1] : 'Overview')}</span></div><button class="workspace-search" data-workspace-search>${ic('search')}<span>Search your business</span><kbd>/</kbd></button><a class="workspace-account" href="#/account"><span class="workspace-avatar">${esc((GT.user.name || GT.user.email || 'G').charAt(0).toUpperCase())}</span><span>${esc(GT.user.name || 'My account')}<small>${esc(GT.roleLabel(GT.user.role))}</small></span></a>`;
+    syncSidebar();
   }
   document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-sidebar-toggle]')) { sidebarCollapsed = !sidebarCollapsed; try { localStorage.setItem('gt.sidebarCollapsed', String(sidebarCollapsed)); } catch (_) {} syncSidebar(); }
     const toggle = e.target.closest('[data-nav-group]');
     if (toggle) {
       const group = toggle.dataset.navGroup, open = toggle.getAttribute('aria-expanded') !== 'true';
@@ -355,7 +376,7 @@
       <div class="card"><div class="num-line"><h2>${esc(doc.number)} <button data-act="number" aria-label="Edit number">${ic('pen')}</button></h2><span class="terms-chip">${esc(doc.terms)}</span></div>
         <div class="sub-line"><button class="link" data-act="details">Details</button><span>${st ? chip(st.st === 'Sent' ? 'due' : st.st, st.label) + ' &nbsp;' : isInv ? '' : chip(doc.status) + ' &nbsp;'}${fmtD(doc.date)}</span></div></div>
       <div class="card"><div class="card-lbl">Client</div>
-        ${c ? `<div class="client-box" data-act="client"><span class="row-ico">${ic('user', 'i" style="width:22px;height:22px')}</span><div class="row-main"><b>${esc(c.company || c.name)}</b><small>${esc([c.name !== c.company ? c.name : '', c.email].filter(Boolean).join(' · '))}</small></div><span class="link">Change</span></div>` : `<button class="bar-btn" data-act="client">${ic('user')}Add client</button>`}</div>
+        ${c ? `<div class="client-box" data-act="client"><span class="row-ico">${ic('user', 'i" style="width:22px;height:22px')}</span><div class="row-main"><b>${esc(c.company || c.name)}</b><small>${esc([c.name !== c.company ? c.name : '', c.email].filter(Boolean).join(' · '))}</small></div><span class="link">Change</span></div>` : `<button class="bar-btn" data-act="client">${ic('user')}Add customer</button>`}</div>
       <div class="card ed-items"><div class="card-lbl">Items</div>
         ${doc.items.map((it, i) => `<div class="item-line" data-item="${i}"><b>${esc(it.desc)}</b><small class="tnum">${Number(it.qty)} × ${money(it.rate)}</small><span class="amt tnum">${money(it.qty * it.rate)}</span></div>`).join('')}
         <div class="sum-line strong"><span>Subtotal</span><span class="tnum">${money(t.subtotal)}</span></div>
@@ -389,6 +410,7 @@
   }
 
   function itemModal(i) {
+    let addNext = false;
     const it = i != null ? ED.doc.items[i] : { desc: '', qty: 1, rate: 0 };
     const past = [...new Set([].concat(...db.all('invoices').map((d) => d.items), ...db.all('quotations').map((d) => d.items)).map((x) => x.desc))].slice(0, 40);
     const m = formModal(i != null ? 'Edit item' : 'Add item', [
@@ -396,8 +418,13 @@
       { name: 'desc', label: 'Description', required: true, placeholder: 'e.g. Reinforcement steel bars, 16mm (tonne)' },
       { name: 'qty', label: 'Quantity', type: 'number', min: 0, step: 'any', half: true },
       { name: 'rate', label: `Unit price (${db.settings().currency})`, type: 'number', min: 0, step: 'any', half: true },
-    ], it, (d) => { if (i != null) ED.doc.items[i] = d; else ED.doc.items.push(d); dirty(); },
+    ], it, (d) => { if (i != null) ED.doc.items[i] = d; else ED.doc.items.push(d); dirty(); if (addNext) itemModal(); },
     i != null ? { onDelete: () => { ED.doc.items.splice(i, 1); dirty(); } } : {});
+    if (i == null) {
+      $('[type=submit]', m).textContent = 'Add item';
+      $('[type=submit]', m).insertAdjacentHTML('beforebegin', '<button type="submit" class="ghost" data-add-next>Add & add another</button>');
+      $('form', m).addEventListener('click', e => { const button = e.target.closest('[type=submit]'); if (button) addNext = button.hasAttribute('data-add-next'); });
+    }
     const inp = $('input[name=desc]', m);
     $('[name=itemId]', m).addEventListener('change', e => {
       const item = db.get('items', e.target.value); if (!item) return;
@@ -414,9 +441,9 @@
 
   function clientPicker(onPick) {
     const list = db.all('clients');
-    const m = modal('Select client', `<div class="search" style="background:#f4f4f7;margin-bottom:10px">${ic('search', 'i')}<input placeholder="Search clients" data-q></div>
+    const m = modal('Select customer', `<div class="search" style="background:#f4f4f7;margin-bottom:10px">${ic('search', 'i')}<input placeholder="Search customers" data-q></div>
       <div class="pick-list">${list.map((c) => `<button class="pick" data-id="${c.id}"><span class="row-ico">${ic('user', 'i" style="width:20px;height:20px')}</span><span><b>${esc(c.company || c.name)}</b><small>${esc(c.name)} · ${esc(c.email || c.phone || '')}</small></span></button>`).join('')}</div>
-      <button class="bar-btn" style="height:44px" data-new>${ic('plusO')}New client</button>`);
+      ${GT.can('write', 'clients') ? `<button class="bar-btn" style="height:44px" data-new>${ic('plusO')}New customer</button>` : ''}`);
     $('[data-q]', m).addEventListener('input', (e) => { const q = e.target.value.toLowerCase(); m.querySelectorAll('.pick').forEach((p) => { p.hidden = !p.textContent.toLowerCase().includes(q); }); });
     m.addEventListener('click', (e) => {
       const p = e.target.closest('.pick'); if (p) { closeModal(); onPick(p.dataset.id); }
@@ -429,11 +456,12 @@
     { name: 'email', label: 'Email', type: 'email', half: true }, { name: 'phone', label: 'Phone', type: 'tel', half: true },
     { name: 'address', label: 'Address', type: 'textarea', rows: 2 },
   ];
-  function clientForm(rec, after) {
-    formModal(rec.id ? 'Edit client' : 'New client', CLIENT_FIELDS, rec, (d) => {
+  function clientForm(rec, after, { preserveParent = false } = {}) {
+    if (!GT.can('write', 'clients')) return toast('Your role cannot register or edit customers.');
+    formModal(rec.id ? 'Edit customer' : 'New customer', CLIENT_FIELDS, rec, (d) => {
       const saved = rec.id ? db.update('clients', rec.id, d) : db.insert('clients', d);
-      toast('Client saved'); if (after) after(saved); else route();
-    }, rec.id ? { onDelete: () => { db.remove('clients', rec.id); route(); } } : {});
+      toast('Customer saved'); if (after) after(saved); else route();
+    }, { preserveParent, ...(rec.id ? { onDelete: () => { db.remove('clients', rec.id); route(); } } : {}) });
   }
 
   function previewDoc() {
@@ -584,6 +612,7 @@
       { name: 'amount', label: 'Amount', type: 'number', min: 0, step: 'any', required: true, half: true }, { name: 'date', label: 'Date', type: 'date', half: true }],
   };
   function editRecord(col, id) {
+    if (col === 'sales_orders') return salesOrderForm(id ? db.get(col, id) : {});
     if (id && (db.get(col, id) || {}).inventoryPosted) return viewRecord(col, db.get(col, id));
     if (col === 'stock' && ((id && db.get('stock', id) || {}).category === 'Aluminium materials' || !id && stockCategoryKey() === 'aluminium-materials')) return aluminiumStockForm(id ? db.get('stock', id) : {});
     if (col === 'stock' && (GT_BOARDS.isBoard(id && db.get('stock', id)) || !id && stockCategoryKey() === GT_BOARDS.PAGE_KEY)) return boardForm(id ? db.get('stock', id) : {});
@@ -598,6 +627,8 @@
       if (HOOK[col]) HOOK[col](d, id ? db.get(col, id) : null);
       if (id) db.update(col, id, d); else db.insert(col, d); toast('Saved'); route();
     }, id && col !== 'stock' ? { onDelete: () => { db.remove(col, id); route(); } } : {});
+    customerQuickAdd(recordModal);
+    if (col === 'packages') packageOrderLines(recordModal, rec);
     if (col === 'stock') $('[name=itemId]', recordModal).addEventListener('change', e => {
       const item = db.get('items', e.target.value); if (!item) return;
       for (const [name, value] of Object.entries({ item: itemTitle(item), sku: item.code, category: itemGroup(item), unit: item.unit || 'pc', reorderLevel: item.reorderLevel || 0 })) $('[name=' + name + ']', recordModal).value = value;
@@ -607,6 +638,38 @@
       if (e.target.value === 'Aluminium materials') aluminiumStockForm({ ...rec, ...Object.fromEntries(new FormData($('form', recordModal))) });
       if (e.target.value === GT_BOARDS.CATEGORY) { closeModal(); boardForm({}); }
     });
+  }
+
+  function customerQuickAdd(recordModal) {
+    const customerSelect = $('[name=clientId]', recordModal);
+    if (customerSelect && GT.can('write', 'clients')) {
+      const add = document.createElement('button'); add.type = 'button'; add.className = 'customer-quick-add'; add.textContent = '+ New customer';
+      customerSelect.closest('label').append(add);
+      add.addEventListener('click', e => {
+        e.preventDefault();
+        clientForm({}, saved => {
+          customerSelect.add(new Option(saved.company || saved.name, saved.id, true, true));
+          customerSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }, { preserveParent: true });
+      });
+    }
+  }
+  function packageOrderLines(root, rec) {
+    const orderSelect = $('[name=orderId]', root), lineSelect = $('[name=orderLineId]', root);
+    const fill = () => {
+      const order = db.get('sales_orders', orderSelect.value), line = GT_SALES.lines(order).find(l => l.id === lineSelect.value);
+      if (!line) return;
+      $('[name=item]', root).value = line.desc; $('[name=unit]', root).value = line.unit || 'pc';
+      if (window.GTSelect) GTSelect.refresh($('[name=unit]', root));
+    };
+    const choices = (selected, autofill) => {
+      const lines = GT_SALES.lines(db.get('sales_orders', orderSelect.value));
+      lineSelect.replaceChildren(new Option('Select sales order item', ''), ...lines.map(l => new Option(`${l.desc} / ${l.qty} ${l.unit}`, l.id)));
+      lineSelect.value = lines.some(l => l.id === selected) ? selected : lines.length === 1 ? lines[0].id : '';
+      if (window.GTSelect) GTSelect.refresh(lineSelect); if (autofill) fill();
+    };
+    choices(rec.orderLineId || '', false);
+    orderSelect.addEventListener('change', () => choices('', true)); lineSelect.addEventListener('change', fill);
   }
 
   // read-only view for admins who can see but not edit a section
@@ -626,10 +689,10 @@
     const nNew = db.all('enquiries').filter((e) => e.status === 'New').length;
     if (!GT.hasSection('clients')) clientTab = 'enquiries';
     if (!GT.hasSection('enquiries')) clientTab = 'clients';
-    const tabs = !(GT.hasSection('clients') && GT.hasSection('enquiries')) ? '' : `<div class="seg tabs"><button data-ctab="clients" class="${clientTab === 'clients' ? 'on' : ''}">Clients</button><button data-ctab="enquiries" class="${clientTab === 'enquiries' ? 'on' : ''}">Enquiries${nNew ? ` (${nNew})` : ''}</button></div>`;
-    if (clientTab === 'enquiries') return tablePage({ key: 'enq', title: 'Clients', col: 'enquiries', tabs, columns: [
+    const tabs = !(GT.hasSection('clients') && GT.hasSection('enquiries')) ? '' : `<div class="seg tabs"><button data-ctab="clients" class="${clientTab === 'clients' ? 'on' : ''}">Customers</button><button data-ctab="enquiries" class="${clientTab === 'enquiries' ? 'on' : ''}">Enquiries${nNew ? ` (${nNew})` : ''}</button></div>`;
+    if (clientTab === 'enquiries') return tablePage({ key: 'enq', title: 'Customers & enquiries', col: 'enquiries', tabs, columns: [
       { label: 'Date', get: (r) => fmtD(r.date) }, { label: 'Name', get: (r) => r.name }, { label: 'Subject', get: (r) => r.subject || r.message.slice(0, 50) }, { label: 'Email', get: (r) => r.email }, { label: 'Status', get: (r) => chip(r.status), html: true }] });
-    tablePage({ key: 'cl', title: 'Clients', col: 'clients', tabs, addLabel: 'ADD CLIENT', columns: [
+    tablePage({ key: 'cl', title: 'Customers', col: 'clients', tabs, addLabel: 'ADD CUSTOMER', extraTop: subhead('Register customers here, then select them on sales orders, quotations and invoices.'), columns: [
       { label: 'Company', get: (r) => r.company || '—' }, { label: 'Contact', get: (r) => r.name }, { label: 'Email', get: (r) => r.email }, { label: 'Phone', get: (r) => r.phone },
       { label: 'Invoiced', r: true, get: (r) => money(db.all('invoices').filter((i) => i.clientId === r.id).reduce((s, i) => s + totals(i).total, 0)) },
       { label: 'Balance', r: true, get: (r) => money(db.all('invoices').filter((i) => i.clientId === r.id && i.status !== 'Draft').reduce((s, i) => s + invState(i).bal, 0)) }] });
@@ -639,7 +702,7 @@
     const m = modal('Client enquiry', `<dl class="req-card" style="display:grid;grid-template-columns:90px 1fr;gap:6px 10px;font-size:14px;padding:14px;border-radius:12px;margin-bottom:14px">
       <dt style="color:var(--muted)">From</dt><dd>${esc(e.name)}</dd><dt style="color:var(--muted)">Email</dt><dd>${esc(e.email)}</dd><dt style="color:var(--muted)">Phone</dt><dd>${esc(e.phone || '—')}</dd>
       <dt style="color:var(--muted)">Date</dt><dd>${fmtLong(e.date)}</dd><dt style="color:var(--muted)">Subject</dt><dd>${esc(e.subject || '—')}</dd><dt style="color:var(--muted)">Message</dt><dd style="white-space:pre-wrap">${esc(e.message)}</dd></dl>
-      <div class="modal-foot"><button class="ghost danger left" data-x="del">Delete</button><button class="ghost" data-x="client">Save as client</button>
+      <div class="modal-foot"><button class="ghost danger left" data-x="del">Delete</button><button class="ghost" data-x="client">Save as customer</button>
       <a class="ghost" href="mailto:${esc(e.email)}?subject=${encodeURIComponent('Re: ' + (e.subject || 'Your enquiry'))}" data-x="mail">Reply by email</a><button class="pill-btn solid" data-x="done">${e.status === 'New' ? 'Mark replied' : 'Mark new'}</button></div>`);
     m.addEventListener('click', (ev) => {
       const x = ev.target.closest('[data-x]'); if (!x) return;
@@ -1741,6 +1804,7 @@
   for (const col of ['packages', 'purchase_receives']) FIELDS[col].splice(2, 0, tradeSelect('stockId', 'Exact stock batch', 'stock', r => `${r.sku || r.item} / ${nm('warehouses', r.warehouseId)} / ${r.batch || 'No batch'}`));
   FIELDS.sales_orders.splice(2, 0, tradeSelect('itemId', 'Catalogue variant', 'items', r => `${r.code} - ${itemTitle(r)}`));
   FIELDS.packages.splice(3, 0, { name: 'dispatchMode', label: 'Dispatch from', type: 'select', options: [['available', 'Available stock'], ['reserved', 'Reserved stock (release allocation on dispatch)']] });
+  FIELDS.packages.splice(4, 0, { name: 'orderLineId', label: 'Sales order item', type: 'select', options: [['', 'Select sales order item']] });
   FIELDS.transfers.splice(2, 0,
     tradeSelect('stockId', 'Source stock batch', 'stock', r => `${r.sku || r.item} / ${nm('warehouses', r.warehouseId)}`),
     tradeSelect('toStockId', 'Destination stock batch', 'stock', r => `${r.sku || r.item} / ${nm('warehouses', r.warehouseId)}`));
@@ -1775,10 +1839,65 @@
     const rows = db.all('sales_orders');
     tablePage({ key: 'so', title: 'Sales orders', col: 'sales_orders', addLabel: 'New sales order',
       extraTop: tradeIntro('Track customer orders for profiles, materials and procurement supplies.', [['quotations', 'Quotations'], ['packages', 'Packages'], ['invoices', 'Invoices']]) +
-        kpiRow([['All orders', rows.length], ['To fulfil', rows.filter((r) => ['Confirmed', 'Packed'].includes(r.status)).length], ['Open order value', moneyShort(sum(rows.filter((r) => !['Cancelled', 'Completed'].includes(r.status)), (r) => r.qty * r.rate))]]),
-      columns: [refColumn, dateColumn, { label: 'Customer', get: (r) => nm('clients', r.clientId, clientLabel) }, { label: 'Item', get: (r) => r.item }, qtyColumn,
-        { label: 'Order value', r: true, get: (r) => money(r.qty * r.rate) }, statusColumn] });
+        kpiRow([['All orders', rows.length], ['To fulfil', rows.filter((r) => ['Confirmed', 'Packed'].includes(r.status)).length], ['Open order value', moneyShort(sum(rows.filter((r) => !['Cancelled', 'Completed'].includes(r.status)), GT_SALES.total))]]),
+      columns: [refColumn, dateColumn, { label: 'Customer', get: (r) => nm('clients', r.clientId, clientLabel) }, { label: 'Items', get: r => GT_SALES.lines(r).map(l => l.desc).join(' / ') }, { label: 'Quantities', get: GT_SALES.quantities },
+        { label: 'Order value', r: true, get: (r) => money(GT_SALES.total(r)) }, statusColumn] });
   };
+
+  function salesOrderForm(rec = {}) {
+    const writable = GT.can('write', 'sales_orders');
+    const dispatched = !!rec.id && db.all('packages').some(p => p.orderId === rec.id && p.inventoryPosted);
+    const record = { ...DEF.sales_orders(), ...rec };
+    const headers = [tradeRef, tradeDate, tradeSelect('clientId', 'Customer', 'clients', clientLabel, true), tradeStatus(['Draft', 'Confirmed', 'Packed', 'Shipped', 'Completed', 'Cancelled']), { name: 'expected', label: 'Expected dispatch', type: 'date' }, tradeNotes];
+    const m = modal(rec.id ? 'Sales order' : 'New sales order', `<form class="sales-order-form"><fieldset ${writable ? '' : 'disabled'}><div class="sale-header-fields">${headers.map(f => field(f, record[f.name])).join('')}</div><p class="page-sub">Choose one customer, add all their items below, then save the complete sale once. Saving an order does not dispatch stock.</p><div data-sale-lines></div><button type="button" class="ghost" data-sale-add>Add another item</button></fieldset><div class="sale-total"><span>Order total</span><b data-sale-total class="tnum"></b></div><p class="auth-err" data-sale-error role="alert"></p><div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button>${writable ? '<button type="submit" class="pill-btn solid">Save sale</button>' : ''}</div></form>`, { wide: true });
+    const form = $('form', m), container = $('[data-sale-lines]', m), error = $('[data-sale-error]', m);
+    const catalogue = db.all('items');
+    const read = () => [...container.children].map(row => ({ id: row.dataset.lineId, itemId: $('[name=lineItemId]', row).value, desc: $('[name=lineDesc]', row).value, qty: Number($('[name=lineQty]', row).value), unit: $('[name=lineUnit]', row).value, rate: Number($('[name=lineRate]', row).value) }));
+    const update = () => {
+      const lines = read();
+      [...container.children].forEach((row, i) => { $('[data-line-number]', row).textContent = `Item ${i + 1}`; $('[data-line-amount]', row).textContent = money(lines[i].qty * lines[i].rate); });
+      $('[data-sale-total]', m).textContent = money(lines.reduce((s, l) => s + l.qty * l.rate, 0));
+    };
+    function append(line = {}) {
+      const row = document.createElement('fieldset'); row.className = 'sale-item'; row.dataset.lineId = line.id || GT.uid('li'); row.disabled = dispatched;
+      row.innerHTML = `<div class="sale-item-title"><b data-line-number></b><button type="button" class="ghost danger" data-line-remove>Remove item</button></div>${field({ name: 'lineItemId', label: 'Catalogue item', type: 'select', options: [['', 'Custom item / description'], ...catalogue.filter(i => i.active !== false || i.id === line.itemId).map(i => [i.id, `${i.code} - ${itemTitle(i)}`])] }, line.itemId)}${field({ name: 'lineDesc', label: 'Description', required: true }, line.desc)}<div class="sale-line-fields">${field({ name: 'lineQty', label: 'Quantity', type: 'number', min: 0.000001, step: 'any', required: true }, line.qty ?? 1)}${field({ name: 'lineUnit', label: 'Unit', type: 'select', options: GT_SALES.units }, line.unit || 'pc')}${field({ name: 'lineRate', label: 'Unit price', type: 'number', min: 0, step: 'any', required: true }, line.rate ?? 0)}</div><div class="sale-line-amount">Line total <b data-line-amount class="tnum"></b></div>`;
+      container.append(row);
+      $('[name=lineItemId]', row).addEventListener('change', e => {
+        const item = catalogue.find(i => i.id === e.target.value); if (!item) return;
+        $('[name=lineDesc]', row).value = `${item.code} - ${itemTitle(item)}`;
+        $('[name=lineUnit]', row).value = item.unit || 'pc'; $('[name=lineRate]', row).value = item.price ?? 0;
+        if (window.GTSelect) GTSelect.refresh($('[name=lineUnit]', row)); update();
+      });
+      $('[data-line-remove]', row).addEventListener('click', () => { row.remove(); update(); });
+      update(); return row;
+    }
+    const initial = GT_SALES.lines(rec); (initial.length ? initial : [{}]).forEach(append);
+    if (writable && !dispatched) customerQuickAdd(m);
+    if (dispatched) { $('[data-sale-add]', m).disabled = true; $('[name=clientId]', m).disabled = true; }
+    $('[data-sale-add]', m).addEventListener('click', () => {
+      if (container.children.length >= 100) { error.textContent = 'A sale can contain up to 100 items.'; return; }
+      const row = append(); row.scrollIntoView({ block: 'nearest' }); $('[name=lineDesc]', row).focus();
+    });
+    form.addEventListener('input', update);
+    form.addEventListener('submit', async e => {
+      e.preventDefault(); if (!writable) return;
+      const save = $('[type=submit]', m); if (save.disabled) return;
+      try {
+        if (!form.reportValidity()) return;
+        const items = GT_SALES.validate(read(), catalogue), data = {};
+        headers.forEach(f => { data[f.name] = form.elements[f.name].value; });
+        if (!data.ref.trim()) throw new Error('Enter a sales reference.');
+        if (!db.get('clients', data.clientId)) throw new Error('Select a registered customer.');
+        HOOK.sales_orders(data, rec.id ? db.get('sales_orders', rec.id) : null);
+        Object.assign(data, { items, item: items.map(l => l.desc).join(' / '), itemId: items.length === 1 ? items[0].itemId : null, qty: items.length === 1 ? items[0].qty : null, unit: items.length === 1 ? items[0].unit : null, rate: items.length === 1 ? items[0].rate : null });
+        if (rec.id && !Array.isArray(rec.items) && items.length === 1 && items[0].id === 'legacy') delete data.items;
+        error.textContent = ''; save.disabled = true;
+        if (rec.id) db.update('sales_orders', rec.id, data); else db.insert('sales_orders', data);
+        if (!await wbCommitted()) throw new Error('Sale was not saved. Review the error and try again.');
+        closeModal(); route(); toast('Complete sale saved');
+      } catch (err) { error.textContent = err.message; } finally { save.disabled = false; }
+    });
+  }
   PAGES.packages = () => {
     const rows = db.all('packages');
     tablePage({ key: 'pkg', title: 'Packages', col: 'packages', addLabel: 'New package',
@@ -2090,6 +2209,7 @@
   main.addEventListener('input', (e) => { if (e.target.matches('[data-wbq]')) { wbQuery = e.target.value; wallBoardsPage(); } });
 
   function moduleClick(e) {
+    if (e.target.closest('[data-new-customer]')) { clientForm({}); return true; }
     const docPost = e.target.closest('[data-docpost]');
     if (docPost) {
       const [col, id] = docPost.dataset.docpost.split(':'), rec = db.get(col, id);
