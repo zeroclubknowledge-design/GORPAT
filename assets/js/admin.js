@@ -166,7 +166,6 @@
     const newEnq = db.all('enquiries').filter((q) => q.status === 'New').length;
     const expiring = db.all('stock').filter((b) => b.expiry && b.expiry <= GT.iso(new Date(Date.now() + 14 * 864e5))).length;
     const badge = { quotations: newReq, clients: newEnq, account: GT.pendingAdmins, stock: expiring };
-    const mb = $('#menuBtn'); if (mb) { const has = Object.keys(badge).some((k) => badge[k] && canSee(k)); mb.querySelector('.dot') ? (!has && mb.querySelector('.dot').remove()) : (has && mb.insertAdjacentHTML('beforeend', '<span class="dot"></span>')); }
     $('#sideNav').innerHTML = NAV.map(([g, items], i) => {
       const vis = items.filter(([k]) => canSee(k));
       if (!vis.length) return '';
