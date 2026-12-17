@@ -66,7 +66,7 @@
     if (!finish) throw new Error('Enter the colour or finish.');
     if (finish.length > 80) throw new Error('Colour / finish is too long.');
     const peers = others.filter((o) => o.id !== input.id);
-    if (peers.some((o) => sameGroup(o, b.name, type, category) && norm(o.finish).toLowerCase() === finish.toLowerCase()))
+    if (peers.some((o) => sameGroup(o, b.name, type, category) && (o.warehouseId || '') === (input.warehouseId || '') && norm(o.finish).toLowerCase() === finish.toLowerCase()))
       throw new Error(`${b.name} ${type.toLowerCase()} ${category.toLowerCase()} already lists “${finish}”. Edit that row instead.`);
     const inherited = categoryPrice(peers, b.name, type, category).price;
     const price = inherited != null ? inherited : Number.isFinite(num(input.unitCost)) ? num(input.unitCost) : 0;

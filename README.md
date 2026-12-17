@@ -99,7 +99,7 @@ New pages:
 | Bills | Register supplier bills, due dates, status and the corresponding expense entry |
 | Documents | Register secure links to invoices, packing lists, certificates and other documents |
 
-These are operational registers. Receipts and adjustments do not automatically change stock quantities; reconcile accepted quantities in Stock & batches. Bills do not automatically post expenses or make payments; link the corresponding expense to avoid duplicate financial entries. Documents stores links, not uploaded files. Sales orders currently track one item or grouped description per record; quotations and invoices retain their existing multiple-line editors.
+With migration **010_inventory_movements.sql**, accepted purchase receives, packages, inventory adjustments and warehouse transfers can now **Post to stock**. Posting changes quantities and locks the source document in one database transaction. Select the exact stock batch and base unit first; existing records are never posted automatically. Read [the inventory guide](docs/GORPAT_INVENTORY_GUIDE.md) before posting historical records. Bills do not automatically post expenses or make payments; link the corresponding expense to avoid duplicate financial entries. Documents stores links, not uploaded files. Sales orders currently track one item or grouped description per record; quotations and invoices retain their existing multiple-line editors.
 
 Validation: `node --test tests/trading-workspace.test.cjs` checks the new access sections, lookup permissions, restricted accounts, database constraint coverage and currency symbols. Browser checks can use the existing ignored local preview at `admin/_preview.html`; it uses demo responses, not live database writes.
 

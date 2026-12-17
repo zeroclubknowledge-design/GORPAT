@@ -149,9 +149,10 @@
   let cache = { settings: { ...DEFAULT_SETTINGS }, collections: {}, user: null, perms: NONE };
   let queue = Promise.resolve();
   let pending = 0;
+  let writeFailures = 0;
   function enqueue(fn) {
     pending++;
-    const p = queue.then(fn).catch((e) => { window.dispatchEvent(new CustomEvent('gt:error', { detail: e })); }).finally(() => { pending--; });
+    const p = queue.then(fn).catch((e) => { writeFailures++; window.dispatchEvent(new CustomEvent('gt:error', { detail: e })); }).finally(() => { pending--; });
     queue = p;
     return p;
   }
@@ -334,6 +335,18 @@
 
   window.GT = {
     db, auth, staff, load, clearAll, loadDemo, COMPANY, totals, money, moneyShort, esc, uid, iso, daysAgo,
+    inventory: {
+      async postDocument(col, id) { const failures = writeFailures; await queue; if (failures !== writeFailures) throw new Error('A pending save failed. Reload and review the document before posting.'); const result = await rpc(col === 'transfers' ? 'post_inventory_transfer' : 'post_inventory_document', col === 'transfers' ? { p_record: id } : { p_col: col, p_record: id }); await load(); return result; },
+      async history() { return rest('GET', 'inventory_movements?select=*&order=created_at.desc,id.desc&limit=500'); },
+      async post(data) {
+        const failures = writeFailures;
+        await queue;
+        if (failures !== writeFailures) throw new Error('A pending save failed. Reload and review stock before posting.');
+        const result = await rpc('post_inventory', data);
+        await load();
+        return result;
+      },
+    },
     get user() { return cache.user; }, get perms() { return cache.perms; },
     get pendingAdmins() { return cache.pendingAdmins || 0; }, SECTIONS, permsFor,
     roleLabel(r) { return { Owner: 'Head admin', Staff: 'Admin', Pending: 'Awaiting approval', Disabled: 'Disabled' }[r] || r; },
