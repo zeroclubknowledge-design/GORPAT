@@ -148,6 +148,16 @@
     return `<details class="stock-nav" ${on ? 'open' : ''}><summary>${ic(page)}<span>${esc(label)}</span>${ic('chevR', 'i nav-chevron')}</summary><div class="stock-nav-categories">${options.map(([key, l]) => `<a href="#/${page}${key === 'all' ? '' : '/' + key}" class="${selected === key ? 'active' : ''}" ${selected === key ? 'aria-current="page"' : ''}><span>${esc(l)}</span><small>${count(key)}</small></a>`).join('')}</div></details>`;
   }
   const stockNav = () => navTree('stock', 'Stock & batches', stockCategoryOptions(), (key) => stockCategoryRows(key).length);
+  // sales orders use the same categories; an order without one takes the group of its catalogue items
+  const orderCategory = (r) => {
+    if (STOCK_CATEGORIES.some(([, label]) => label === r.category)) return r.category;
+    const ids = (Array.isArray(r.items) ? r.items.map((l) => l.itemId) : [r.itemId]).filter(Boolean);
+    const item = ids.map((id) => db.get('items', id)).find(Boolean);
+    return item ? itemGroup(item) : 'Uncategorised';
+  };
+  const salesCategoryOptions = () => [['all', 'All sales orders'], ...STOCK_CATEGORIES, ...(db.all('sales_orders').some((r) => orderCategory(r) === 'Uncategorised') ? [['uncategorised', 'Uncategorised']] : [])];
+  const salesCategoryRows = (key) => db.all('sales_orders').filter((r) => key === 'all' || orderCategory(r) === (salesCategoryOptions().find(([k]) => k === key) || [])[1]);
+  const salesNav = () => navTree('salesorders', 'Sales orders', salesCategoryOptions(), (key) => salesCategoryRows(key).length);
   const categoriesNav = () => navTree('categories', 'Item categories', [['all', 'All categories'], ...STOCK_CATEGORIES], (key) => key === 'all' ? STOCK_CATEGORIES.length : itemSubcats(groupLabel(key)).length);
   const NAV = [
     ['', [['overview', 'Home']]],
@@ -169,7 +179,7 @@
     $('#sideNav').innerHTML = NAV.map(([g, items], i) => {
       const vis = items.filter(([k]) => canSee(k));
       if (!vis.length) return '';
-      const links = vis.map(([k, l]) => k === 'stock' ? stockNav() : k === 'categories' ? categoriesNav() : `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''} title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
+      const links = vis.map(([k, l]) => k === 'stock' ? stockNav() : k === 'categories' ? categoriesNav() : k === 'salesorders' ? salesNav() : `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''} title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
       if (!g) return links;
       const expanded = !navClosed.has(g) && (navOpen.has(g) || vis.some(([k]) => k === active));
       return `<section class="nav-section"><button class="nav-toggle" data-nav-group="${esc(g)}" aria-expanded="${expanded}" aria-controls="nav-${i}">${ic(vis[0][0])}<span>${esc(g)}</span>${ic('chevR', 'i nav-chevron')}</button><div class="nav-children" id="nav-${i}" ${expanded ? '' : 'hidden'}>${links}</div></section>`;
@@ -1809,7 +1819,7 @@
     tradeSelect('toStockId', 'Destination stock batch', 'stock', r => `${r.sku || r.item} / ${nm('warehouses', r.warehouseId)}`));
   Object.assign(DEF, {
     stock_adjustments: () => ({ ref: nextRef('stock_adjustments', 'ADJ-'), date: today(), reason: 'Stock count correction' }),
-    sales_orders: () => ({ ref: nextRef('sales_orders', 'SO-'), date: today(), status: 'Draft', qty: 1, unit: 'pc', rate: 0 }),
+    sales_orders: () => { const [, page, key] = location.hash.split('/'); return { ref: nextRef('sales_orders', 'SO-'), date: today(), status: 'Draft', qty: 1, unit: 'pc', rate: 0, category: (page === 'salesorders' && groupLabel(key)) || '' }; },
     packages: () => ({ ref: nextRef('packages', 'PKG-'), date: today(), status: 'Not shipped', qty: 1, unit: 'pc' }),
     purchase_receives: () => ({ ref: nextRef('purchase_receives', 'GRN-'), date: today(), status: 'Pending inspection', qty: 1, unit: 'pc' }),
     bills: () => ({ ref: nextRef('bills', 'BILL-'), date: today(), due: today(), status: 'Unpaid' }),
@@ -1835,11 +1845,13 @@
     columns: [refColumn, dateColumn, { label: 'Stock batch', get: (r) => nm('stock', r.stockId, (b) => `${b.item} / ${b.batch || '-'}`) },
       { label: 'Quantity adjustment', r: true, get: (r) => (r.delta > 0 ? '+' : '') + num(r.delta) }, { label: 'Reason', get: (r) => r.reason }, postingColumn('stock_adjustments')] });
   PAGES.salesorders = () => {
-    const rows = db.all('sales_orders');
-    tablePage({ key: 'so', title: 'Sales orders', col: 'sales_orders', addLabel: 'New sales order',
-      extraTop: tradeIntro('Track customer orders for profiles, materials and procurement supplies.', [['quotations', 'Quotations'], ['packages', 'Packages'], ['invoices', 'Invoices']]) +
-        kpiRow([['All orders', rows.length], ['To fulfil', rows.filter((r) => ['Confirmed', 'Packed'].includes(r.status)).length], ['Open order value', moneyShort(sum(rows.filter((r) => !['Cancelled', 'Completed'].includes(r.status)), GT_SALES.total))]]),
-      columns: [refColumn, dateColumn, { label: 'Customer', get: (r) => nm('clients', r.clientId, clientLabel) }, { label: 'Items', get: r => GT_SALES.lines(r).map(l => l.desc).join(' / ') }, { label: 'Quantities', get: GT_SALES.quantities },
+    const opts = salesCategoryOptions(), key = location.hash.split('/')[2] || 'all';
+    const sel = opts.find(([k]) => k === key) || opts[0], rows = salesCategoryRows(sel[0]), label = sel[0] === 'all' ? '' : sel[1];
+    const seg = `<div class="seg so-cats">${opts.map(([k, l]) => `<a href="#/salesorders${k === 'all' ? '' : '/' + k}" class="${k === sel[0] ? 'on' : ''}">${esc(k === 'all' ? 'All' : l)} <span class="tnum">${salesCategoryRows(k).length}</span></a>`).join('')}</div>`;
+    tablePage({ key: 'so-' + sel[0], title: label ? `${label} sales orders` : 'Sales orders', col: 'sales_orders', rows, addLabel: 'New sales order',
+      extraTop: tradeIntro(label ? `Customer orders for ${label.toLowerCase()}. New orders added here are filed under ${label}.` : 'Track customer orders by category: aluminium materials, accessories, boards, wrought iron and electrical items.', [['quotations', 'Quotations'], ['packages', 'Packages'], ['invoices', 'Invoices']]) +
+        kpiRow([[label ? 'Orders' : 'All orders', rows.length], ['To fulfil', rows.filter((r) => ['Confirmed', 'Packed'].includes(r.status)).length], ['Open order value', moneyShort(sum(rows.filter((r) => !['Cancelled', 'Completed'].includes(r.status)), GT_SALES.total))]]) + seg,
+      columns: [refColumn, dateColumn, { label: 'Customer', get: (r) => nm('clients', r.clientId, clientLabel) }, ...(label ? [] : [{ label: 'Category', get: orderCategory }]), { label: 'Items', get: r => GT_SALES.lines(r).map(l => l.desc).join(' / ') }, { label: 'Quantities', get: GT_SALES.quantities },
         { label: 'Order value', r: true, get: (r) => money(GT_SALES.total(r)) }, statusColumn] });
   };
 
@@ -1847,10 +1859,14 @@
     const writable = GT.can('write', 'sales_orders');
     const dispatched = !!rec.id && db.all('packages').some(p => p.orderId === rec.id && p.inventoryPosted);
     const record = { ...DEF.sales_orders(), ...rec };
-    const headers = [tradeRef, tradeDate, tradeSelect('clientId', 'Customer', 'clients', clientLabel, true), tradeStatus(['Draft', 'Confirmed', 'Packed', 'Shipped', 'Completed', 'Cancelled']), { name: 'expected', label: 'Expected dispatch', type: 'date' }, tradeNotes];
+    if (!record.category && rec.id) { const c = orderCategory(rec); if (c !== 'Uncategorised') record.category = c; }
+    const headers = [tradeRef, tradeDate, tradeSelect('clientId', 'Customer', 'clients', clientLabel, true), tradeStatus(['Draft', 'Confirmed', 'Packed', 'Shipped', 'Completed', 'Cancelled']), { name: 'category', label: 'Category', type: 'select', required: true, options: [['', 'Choose a category'], ...STOCK_CATEGORIES.map(([, l]) => l)] }, { name: 'expected', label: 'Expected dispatch', type: 'date' }, tradeNotes];
     const m = modal(rec.id ? 'Sales order' : 'New sales order', `<form class="sales-order-form"><fieldset ${writable ? '' : 'disabled'}><div class="sale-header-fields">${headers.map(f => field(f, record[f.name])).join('')}</div><p class="page-sub">Choose one customer, add all their items below, then save the complete sale once. Saving an order does not dispatch stock.</p><div data-sale-lines></div><button type="button" class="ghost" data-sale-add>Add another item</button></fieldset><div class="sale-total"><span>Order total</span><b data-sale-total class="tnum"></b></div><p class="auth-err" data-sale-error role="alert"></p><div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button>${writable ? '<button type="submit" class="pill-btn solid">Save sale</button>' : ''}</div></form>`, { wide: true });
     const form = $('form', m), container = $('[data-sale-lines]', m), error = $('[data-sale-error]', m);
     const catalogue = db.all('items');
+    // catalogue items offered in each line: the chosen category's items (plus an item already on the line)
+    const lineOptions = (current) => { const cat = form.elements.category.value;
+      return [['', 'Custom item / description'], ...catalogue.filter(i => i.id === current || (i.active !== false && (!cat || itemGroup(i) === cat))).map(i => [i.id, `${i.code} - ${itemTitle(i)}`])]; };
     const read = () => [...container.children].map(row => ({ id: row.dataset.lineId, itemId: $('[name=lineItemId]', row).value, desc: $('[name=lineDesc]', row).value, qty: Number($('[name=lineQty]', row).value), unit: $('[name=lineUnit]', row).value, rate: Number($('[name=lineRate]', row).value) }));
     const update = () => {
       const lines = read();
@@ -1859,7 +1875,7 @@
     };
     function append(line = {}) {
       const row = document.createElement('fieldset'); row.className = 'sale-item'; row.dataset.lineId = line.id || GT.uid('li'); row.disabled = dispatched;
-      row.innerHTML = `<div class="sale-item-title"><b data-line-number></b><button type="button" class="ghost danger" data-line-remove>Remove item</button></div>${field({ name: 'lineItemId', label: 'Catalogue item', type: 'select', options: [['', 'Custom item / description'], ...catalogue.filter(i => i.active !== false || i.id === line.itemId).map(i => [i.id, `${i.code} - ${itemTitle(i)}`])] }, line.itemId)}${field({ name: 'lineDesc', label: 'Description', required: true }, line.desc)}<div class="sale-line-fields">${field({ name: 'lineQty', label: 'Quantity', type: 'number', min: 0.000001, step: 'any', required: true }, line.qty ?? 1)}${field({ name: 'lineUnit', label: 'Unit', type: 'select', options: GT_SALES.units }, line.unit || 'pc')}${field({ name: 'lineRate', label: 'Unit price', type: 'number', min: 0, step: 'any', required: true }, line.rate ?? 0)}</div><div class="sale-line-amount">Line total <b data-line-amount class="tnum"></b></div>`;
+      row.innerHTML = `<div class="sale-item-title"><b data-line-number></b><button type="button" class="ghost danger" data-line-remove>Remove item</button></div>${field({ name: 'lineItemId', label: 'Catalogue item', type: 'select', options: lineOptions(line.itemId) }, line.itemId)}${field({ name: 'lineDesc', label: 'Description', required: true }, line.desc)}<div class="sale-line-fields">${field({ name: 'lineQty', label: 'Quantity', type: 'number', min: 0.000001, step: 'any', required: true }, line.qty ?? 1)}${field({ name: 'lineUnit', label: 'Unit', type: 'select', options: GT_SALES.units }, line.unit || 'pc')}${field({ name: 'lineRate', label: 'Unit price', type: 'number', min: 0, step: 'any', required: true }, line.rate ?? 0)}</div><div class="sale-line-amount">Line total <b data-line-amount class="tnum"></b></div>`;
       container.append(row);
       $('[name=lineItemId]', row).addEventListener('change', e => {
         const item = catalogue.find(i => i.id === e.target.value); if (!item) return;
@@ -1877,6 +1893,12 @@
       if (container.children.length >= 100) { error.textContent = 'A sale can contain up to 100 items.'; return; }
       const row = append(); row.scrollIntoView({ block: 'nearest' }); $('[name=lineDesc]', row).focus();
     });
+    form.elements.category.addEventListener('change', () => {
+      [...container.querySelectorAll('[name=lineItemId]')].forEach(sel => {
+        const v = sel.value; sel.innerHTML = lineOptions(v).map(([val, text]) => `<option value="${esc(val)}">${esc(text)}</option>`).join(''); sel.value = v;
+        if (window.GTSelect) GTSelect.refresh(sel);
+      });
+    });
     form.addEventListener('input', update);
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (!writable) return;
@@ -1887,6 +1909,7 @@
         headers.forEach(f => { data[f.name] = form.elements[f.name].value; });
         if (!data.ref.trim()) throw new Error('Enter a sales reference.');
         if (!db.get('clients', data.clientId)) throw new Error('Select a registered customer.');
+        if (!STOCK_CATEGORIES.some(([, l]) => l === data.category)) throw new Error('Choose the category for this sales order.');
         HOOK.sales_orders(data, rec.id ? db.get('sales_orders', rec.id) : null);
         Object.assign(data, { items, item: items.map(l => l.desc).join(' / '), itemId: items.length === 1 ? items[0].itemId : null, qty: items.length === 1 ? items[0].qty : null, unit: items.length === 1 ? items[0].unit : null, rate: items.length === 1 ? items[0].rate : null });
         if (rec.id && !Array.isArray(rec.items) && items.length === 1 && items[0].id === 'legacy') delete data.items;
