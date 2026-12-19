@@ -1861,7 +1861,7 @@
     const record = { ...DEF.sales_orders(), ...rec };
     if (!record.category && rec.id) { const c = orderCategory(rec); if (c !== 'Uncategorised') record.category = c; }
     const headers = [tradeRef, tradeDate, tradeSelect('clientId', 'Customer', 'clients', clientLabel, true), tradeStatus(['Draft', 'Confirmed', 'Packed', 'Shipped', 'Completed', 'Cancelled']), { name: 'category', label: 'Category', type: 'select', required: true, options: [['', 'Choose a category'], ...STOCK_CATEGORIES.map(([, l]) => l)] }, { name: 'expected', label: 'Expected dispatch', type: 'date' }, tradeNotes];
-    const m = modal(rec.id ? 'Sales order' : 'New sales order', `<form class="sales-order-form"><fieldset ${writable ? '' : 'disabled'}><div class="sale-header-fields">${headers.map(f => field(f, record[f.name])).join('')}</div><p class="page-sub">Choose one customer, add all their items below, then save the complete sale once. Saving an order does not dispatch stock.</p><div data-sale-lines></div><button type="button" class="ghost" data-sale-add>Add another item</button></fieldset><div class="sale-total"><span>Order total</span><b data-sale-total class="tnum"></b></div><p class="auth-err" data-sale-error role="alert"></p><div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button>${writable ? '<button type="submit" class="pill-btn solid">Save sale</button>' : ''}</div></form>`, { wide: true });
+    const m = modal(rec.id ? 'Sales order' : 'New sales order', `<form class="sales-order-form" novalidate><fieldset ${writable ? '' : 'disabled'}><div class="sale-header-fields">${headers.map(f => field(f, record[f.name])).join('')}</div><p class="page-sub">Choose one customer, add all their items below, then save the complete sale once. Saving an order does not dispatch stock.</p><div data-sale-lines></div><button type="button" class="ghost" data-sale-add>Add another item</button></fieldset><div class="sale-total"><span>Order total</span><b data-sale-total class="tnum"></b></div><p class="auth-err" data-sale-error role="alert"></p><div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button>${writable ? '<button type="submit" class="pill-btn solid">Save sale</button>' : ''}</div></form>`, { wide: true });
     const form = $('form', m), container = $('[data-sale-lines]', m), error = $('[data-sale-error]', m);
     const catalogue = db.all('items');
     // catalogue items offered in each line: the chosen category's items (plus an item already on the line)
@@ -1879,6 +1879,9 @@
       container.append(row);
       $('[name=lineItemId]', row).addEventListener('change', e => {
         const item = catalogue.find(i => i.id === e.target.value); if (!item) return;
+        // no category chosen yet: take it from the item, so the order can be saved
+        const catSel = form.elements.category;
+        if (!catSel.value) { catSel.value = itemGroup(item); catSel.dispatchEvent(new Event('change', { bubbles: true })); }
         $('[name=lineDesc]', row).value = `${item.code} - ${itemTitle(item)}`;
         $('[name=lineUnit]', row).value = item.unit || 'pc'; $('[name=lineRate]', row).value = item.price ?? 0;
         if (window.GTSelect) GTSelect.refresh($('[name=lineUnit]', row)); update();
@@ -1900,11 +1903,22 @@
       });
     });
     form.addEventListener('input', update);
+    form.addEventListener('change', e => { if (e.target.classList.contains('invalid') && e.target.checkValidity()) { e.target.classList.remove('invalid'); if (!form.querySelector('.invalid')) error.textContent = ''; } });
     form.addEventListener('submit', async e => {
       e.preventDefault(); if (!writable) return;
       const save = $('[type=submit]', m); if (save.disabled) return;
       try {
-        if (!form.reportValidity()) return;
+        // our own check instead of the browser's: the styled dropdowns hide the real <select>, so the
+        // browser's "Please select an item in the list" could not show which field was empty
+        const bad = [...form.elements].find(el => el.willValidate && !el.disabled && !el.checkValidity());
+        if (bad) {
+          const name = (bad.closest('label') ? [...bad.closest('label').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim() : '') || 'this field';
+          const row = bad.closest('.sale-item'), where = row ? ` (${$('[data-line-number]', row).textContent})` : '';
+          error.textContent = bad.tagName === 'SELECT' ? `Choose the ${name.toLowerCase()}${where}.` : bad.validity.valueMissing ? `Enter the ${name.toLowerCase()}${where}.` : `Check the ${name.toLowerCase()}${where}: ${bad.validationMessage}`;
+          bad.classList.add('invalid'); const target = bad._gsTrig || bad;
+          target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.focus({ preventScroll: true });
+          return;
+        }
         const items = GT_SALES.validate(read(), catalogue), data = {};
         headers.forEach(f => { data[f.name] = form.elements[f.name].value; });
         if (!data.ref.trim()) throw new Error('Enter a sales reference.');
