@@ -158,6 +158,10 @@
   const salesCategoryOptions = () => [['all', 'All sales orders'], ...STOCK_CATEGORIES, ...(db.all('sales_orders').some((r) => orderCategory(r) === 'Uncategorised') ? [['uncategorised', 'Uncategorised']] : [])];
   const salesCategoryRows = (key) => db.all('sales_orders').filter((r) => key === 'all' || orderCategory(r) === (salesCategoryOptions().find(([k]) => k === key) || [])[1]);
   const salesNav = () => navTree('salesorders', 'Sales orders', salesCategoryOptions(), (key) => salesCategoryRows(key).length);
+  // purchase orders: the same six categories, from the order's category or its catalogue items
+  const purchaseCategoryOptions = () => [['all', 'All purchase orders'], ...STOCK_CATEGORIES, ...(db.all('procurement').some((r) => orderCategory(r) === 'Uncategorised') ? [['uncategorised', 'Uncategorised']] : [])];
+  const purchaseCategoryRows = (key) => db.all('procurement').filter((r) => key === 'all' || orderCategory(r) === (purchaseCategoryOptions().find(([k]) => k === key) || [])[1]);
+  const purchaseNav = () => navTree('procurement', 'Purchase orders', purchaseCategoryOptions(), (key) => purchaseCategoryRows(key).length);
   const categoriesNav = () => navTree('categories', 'Item categories', [['all', 'All categories'], ...STOCK_CATEGORIES], (key) => key === 'all' ? STOCK_CATEGORIES.length : itemSubcats(groupLabel(key)).length);
   const NAV = [
     ['', [['overview', 'Home']]],
@@ -179,7 +183,7 @@
     $('#sideNav').innerHTML = NAV.map(([g, items], i) => {
       const vis = items.filter(([k]) => canSee(k));
       if (!vis.length) return '';
-      const links = vis.map(([k, l]) => k === 'stock' ? stockNav() : k === 'categories' ? categoriesNav() : k === 'salesorders' ? salesNav() : `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''} title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
+      const links = vis.map(([k, l]) => k === 'stock' ? stockNav() : k === 'categories' ? categoriesNav() : k === 'salesorders' ? salesNav() : k === 'procurement' ? purchaseNav() : `<a href="#/${k}" class="${k === active ? 'active' : ''}" ${k === active ? 'aria-current="page"' : ''} title="${esc(l)}">${ic(k)}<span>${esc(l)}</span>${badge[k] ? `<span class="badge">${badge[k]}</span>` : ''}</a>`).join('');
       if (!g) return links;
       const expanded = !navClosed.has(g) && (navOpen.has(g) || vis.some(([k]) => k === active));
       return `<section class="nav-section"><button class="nav-toggle" data-nav-group="${esc(g)}" aria-expanded="${expanded}" aria-controls="nav-${i}">${ic(vis[0][0])}<span>${esc(g)}</span>${ic('chevR', 'i nav-chevron')}</button><div class="nav-children" id="nav-${i}" ${expanded ? '' : 'hidden'}>${links}</div></section>`;
@@ -767,15 +771,17 @@
     return lines.length ? lines.map(l=>l.desc+' × '+num(l.remaining)+' '+l.unit).join(' / ') : 'Fulfilled';
   }});
   PAGES.procurement = function () {
-    const proc = db.all('procurement');
+    const opts = purchaseCategoryOptions(), key = location.hash.split('/')[2] || 'all';
+    const sel = opts.find(([k]) => k === key) || opts[0], proc = purchaseCategoryRows(sel[0]), label = sel[0] === 'all' ? '' : sel[1];
+    const seg = `<div class="filter-panel"><nav class="seg tabbar so-cats" aria-label="Purchase order category">${opts.map(([k, l]) => `<a href="#/procurement${k === 'all' ? '' : '/' + k}" class="${k === sel[0] ? 'on' : ''}" ${k === sel[0] ? 'aria-current="page"' : ''}>${esc(k === 'all' ? 'All orders' : l)}<span class="n tnum">${purchaseCategoryRows(k).length}</span></a>`).join('')}</nav></div>`;
     const pipe = ['Sourcing', 'Ordered', 'In transit', 'Delivered'].map((s, i) => { const n = proc.filter((p) => p.status === s); return `<div class="pipe p${i + 1}"><small>${s}</small><b class="tnum">${n.length}</b><small class="tnum">${moneyShort(n.reduce((a, p) => a + p.value, 0))}</small></div>`; }).join('');
     const toReceive = proc.filter((r) => orderStockState(r, true).kind === 'ready').length;
-    tablePage({ key: 'pr', title: 'Purchase orders', col: 'procurement', addLabel: 'New purchase order',
-      extraTop: `<div class="module-intro"><p>Orders placed with suppliers. When goods arrive, press <b>Post to stock</b> on the order: choose the stock batch for each item and stock goes up. Nothing changes stock until then.</p><div>${canSee('receipts') ? '<a href="#/receipts">Purchase receives &rarr;</a>' : ''}${canSee('bills') ? '<a href="#/bills">Bills &rarr;</a>' : ''}</div></div>`
-        + kpiRow([['All orders', proc.length], ['Waiting to be received', toReceive, '', toReceive > 0], ['Open order value', moneyShort(sum(proc.filter((r) => !['Cancelled'].includes(r.status) && orderStockState(r, true).kind !== 'done'), (r) => Array.isArray(r.items) ? GT_SALES.total(r) : Number(r.value) || 0))]])
-        + `<div class="pipeline">${pipe}</div>`,
+    tablePage({ key: 'pr-' + sel[0], title: label ? `${label} purchase orders` : 'Purchase orders', col: 'procurement', rows: proc, addLabel: 'New purchase order',
+      extraTop: `<div class="module-intro"><p>${label ? `Supplier orders for ${esc(label.toLowerCase())}. New orders added here are filed under ${esc(label)}. ` : 'Orders placed with suppliers. '}When goods arrive, press <b>Post to stock</b> on the order: choose the stock batch for each item and stock goes up. Nothing changes stock until then.</p><div>${canSee('receipts') ? '<a href="#/receipts">Purchase receives &rarr;</a>' : ''}${canSee('bills') ? '<a href="#/bills">Bills &rarr;</a>' : ''}</div></div>`
+        + kpiRow([[label ? 'Orders' : 'All orders', proc.length], ['Waiting to be received', toReceive, '', toReceive > 0], ['Open order value', moneyShort(sum(proc.filter((r) => !['Cancelled'].includes(r.status) && orderStockState(r, true).kind !== 'done'), (r) => Array.isArray(r.items) ? GT_SALES.total(r) : Number(r.value) || 0))]])
+        + `<div class="pipeline">${pipe}</div>` + seg,
       columns: [
-      { label: 'Reference', get: (r) => r.ref }, { label: 'Date', get: (r) => fmtD(r.date) }, { label: 'Supplier', get: (r) => (vendor(r.vendorId) || {}).name || '-' }, ...(GT.can('read','purchase_receives')?[stockActionColumn(true)]:[]), { label: 'Items', get: (r) => GT_SALES.lines(r).map((l) => l.desc).join(' / ') || r.item || '-' }, { label: 'Quantities', get: GT_SALES.quantities },
+      { label: 'Reference', get: (r) => r.ref }, { label: 'Date', get: (r) => fmtD(r.date) }, { label: 'Supplier', get: (r) => (vendor(r.vendorId) || {}).name || '-' }, ...(GT.can('read','purchase_receives')?[stockActionColumn(true)]:[]), ...(label ? [] : [{ label: 'Category', get: orderCategory }]), { label: 'Items', get: (r) => GT_SALES.lines(r).map((l) => l.desc).join(' / ') || r.item || '-' }, { label: 'Quantities', get: GT_SALES.quantities },
       { label: 'Order value', r: true, get: (r) => money(Array.isArray(r.items) ? GT_SALES.total(r) : r.value) }, ...(GT.can('read','purchase_receives')?[outstandingColumn(true)]:[]), { label: 'Status', html: true, get: (r) => chip(r.status) }] });
   };
 
@@ -1711,16 +1717,16 @@
       .sort((a, b) => order(a.category) - order(b.category) || String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
     const count = (c) => all.filter((i) => i.category === c && (itemBrand === 'All' || i.brand === itemBrand)).length;
     const canW = GT.can('write', 'items');
-    const chips = `<div class="seg item-cats">${['All'].concat(cats).map((c) => `<button data-icat="${esc(c)}" class="${itemCat === c ? 'on' : ''}">${esc(c)} <span class="tnum">${c === 'All' ? all.filter((i) => itemBrand === 'All' || i.brand === itemBrand).length : count(c)}</span></button>`).join('')}</div>`;
+    const chips = `<div class="chips item-cats" role="group" aria-label="Sub-category">${['All'].concat(cats).map((c) => `<button data-icat="${esc(c)}" class="${itemCat === c ? 'on' : ''}" aria-pressed="${itemCat === c}">${esc(c)}<span class="n tnum">${c === 'All' ? all.filter((i) => itemBrand === 'All' || i.brand === itemBrand).length : count(c)}</span></button>`).join('')}</div>`;
     const groupCount = (g) => (g === 'All' ? every : every.filter((i) => itemGroup(i) === g)).length;
-    const groupSeg = `<div class="seg item-groups">${['All'].concat(groups).map((g) => `<button data-igroup="${esc(g)}" class="${itemGrp === g ? 'on' : ''}">${g === 'All' ? 'All groups' : esc(g)} <span class="tnum">${groupCount(g)}</span></button>`).join('')}</div>`;
+    const groupSeg = `<div class="seg tabbar item-groups" role="group" aria-label="Category group">${['All'].concat(groups).map((g) => `<button data-igroup="${esc(g)}" class="${itemGrp === g ? 'on' : ''}" aria-pressed="${itemGrp === g}">${g === 'All' ? 'All groups' : esc(g)}<span class="n tnum">${groupCount(g)}</span></button>`).join('')}</div>`;
     const emptyNote = itemGrp !== 'All' && !all.length ? `<p class="page-sub items-empty-note">No products in ${esc(itemGrp)} yet.${itemGrp === GT_BOARDS.CATEGORY ? ' Board colours appear here as soon as they are added.' : canW ? ' Press NEW ITEM to add the first one; it is filed under this group.' : ''}</p>` : '';
-    const brandSeg = brands.length > 1 ? `<div class="seg item-brands">${['All'].concat(brands).map((b) => `<button data-ibrand="${esc(b)}" class="${itemBrand === b ? 'on' : ''}">${b === 'All' ? 'All brands' : esc(b)}</button>`).join('')}</div>` : '';
+    const brandSeg = brands.length > 1 ? `<label class="filter-select">Brand<select data-ibrand-select>${['All'].concat(brands).map((b) => `<option value="${esc(b)}" ${itemBrand === b ? 'selected' : ''}>${b === 'All' ? 'All brands' : esc(b)}</option>`).join('')}</select></label>` : '';
     tablePage({ key: 'it', title: 'Items', col: 'items', rows, addLabel: 'NEW ITEM',
       tabs: canW ? '<button class="ghost import-btn" data-act="import-items">Import spreadsheet</button>' : '',
       extraTop: subhead('Product variants by group, brand, colour, size and gauge. Base units, purchase packs and selling prices are set per variant. Availability includes only stock explicitly linked to that variant, across warehouses.')
         + kpiRow([['Items', num(all.length), `${all.filter((i) => i.active === false).length} discontinued`, true], ['Categories', cats.length], ['No colour yet', num(all.filter((i) => !GT_COLOURS.split(i).colour).length), 'open an item to pick one'], ['Showing', num(rows.length), itemCat === 'All' ? 'all categories' : itemCat]])
-        + groupSeg + chips + brandSeg + emptyNote,
+        + `<div class="filter-panel">${groupSeg}<div class="filter-row">${chips}${brandSeg}</div></div>` + emptyNote,
       columns: [{ label: 'Code', get: (r) => r.code }, { label: 'Name', get: (r) => r.name || '—' }, { label: 'Colour', html: true, get: colourCell }, { label: 'Size / type', get: (r) => GT_COLOURS.split(r).size || '—' }, { label: 'Category', get: (r) => r.category || '—' }, { label: 'Group', get: itemGroup }, { label: 'Brand', get: (r) => r.brand || '—' },
         ...(itemGrp === 'All' || itemGrp === ITEM_GROUP_DEFAULT ? [{ label: 'Gauge (mm)', r: true, get: (r) => dec(r.gauge, 2) }] : []),
         {label:'Barcode',get:r=>r.barcode||''},
@@ -1934,7 +1940,7 @@
   PAGES.salesorders = () => {
     const opts = salesCategoryOptions(), key = location.hash.split('/')[2] || 'all';
     const sel = opts.find(([k]) => k === key) || opts[0], rows = salesCategoryRows(sel[0]), label = sel[0] === 'all' ? '' : sel[1];
-    const seg = `<div class="seg so-cats">${opts.map(([k, l]) => `<a href="#/salesorders${k === 'all' ? '' : '/' + k}" class="${k === sel[0] ? 'on' : ''}">${esc(k === 'all' ? 'All' : l)} <span class="tnum">${salesCategoryRows(k).length}</span></a>`).join('')}</div>`;
+    const seg = `<div class="filter-panel"><nav class="seg tabbar so-cats" aria-label="Sales order category">${opts.map(([k, l]) => `<a href="#/salesorders${k === 'all' ? '' : '/' + k}" class="${k === sel[0] ? 'on' : ''}" ${k === sel[0] ? 'aria-current="page"' : ''}>${esc(k === 'all' ? 'All orders' : l)}<span class="n tnum">${salesCategoryRows(k).length}</span></a>`).join('')}</nav></div>`;
     tablePage({ key: 'so-' + sel[0], title: label ? `${label} sales orders` : 'Sales orders', col: 'sales_orders', rows, addLabel: 'New sales order',
       extraTop: tradeIntro(label ? `Customer orders for ${label.toLowerCase()}. New orders added here are filed under ${label}.` : 'Track customer orders by category: aluminium materials, accessories, boards, wrought iron and electrical items.', [['quotations', 'Quotations'], ['packages', 'Packages'], ['invoices', 'Invoices']]) +
         kpiRow([[label ? 'Orders' : 'All orders', rows.length], ['To fulfil', rows.filter((r) => ['Confirmed', 'Packed'].includes(r.status)).length], ['Open order value', moneyShort(sum(rows.filter((r) => !['Cancelled', 'Completed'].includes(r.status)), GT_SALES.total))]]) + seg,
@@ -1951,7 +1957,9 @@
     const collection = purchase ? 'procurement' : 'sales_orders';
     const writable = GT.can('write', collection);
     const dispatched = !!rec.id && (purchase ? db.all('purchase_receives').some(r => r.purchaseId === rec.id && r.inventoryPosted) : db.all('packages').some(p => p.orderId === rec.id && (p.inventoryPosted || ['Shipped','Delivered'].includes(p.status))));
-    const record = { ...(purchase ? {ref:nextRef('procurement','PO-'),date:today(),status:'Sourcing'} : DEF.sales_orders()), ...rec };
+    const poKey = location.hash.split('/')[1] === 'procurement' ? location.hash.split('/')[2] : '';
+    const poCat = poKey ? ((purchaseCategoryOptions().find(([k]) => k === poKey) || [])[1] || '') : '';
+    const record = { ...(purchase ? {ref:nextRef('procurement','PO-'),date:today(),status:'Sourcing',...(STOCK_CATEGORIES.some(([, l]) => l === poCat) ? {category:poCat} : {})} : DEF.sales_orders()), ...rec };
     if (!record.category && rec.id) { const c = orderCategory(rec); if (c !== 'Uncategorised') record.category = c; }
     const headers = purchase ? [tradeRef,tradeDate,tradeSelect('vendorId','Supplier','vendors',v=>v.name,true),tradeStatus(['Sourcing','Ordered','In transit','Delivered','Cancelled']),{name:'category',label:'Primary category',type:'select',required:true,options:[['','Choose a category'],...STOCK_CATEGORIES.map(([,l])=>l)]},tradeSelect('clientId','Customer (optional)','clients',clientLabel),tradeNotes] : [tradeRef, tradeDate, tradeSelect('clientId', 'Customer', 'clients', clientLabel, true), tradeStatus(['Draft', 'Confirmed', 'Packed', 'Shipped', 'Completed', 'Cancelled']), { name: 'category', label: 'Category', type: 'select', required: true, options: [['', 'Choose a category'], ...STOCK_CATEGORIES.map(([, l]) => l)] }, { name: 'expected', label: 'Expected dispatch', type: 'date' }, tradeNotes];
     const m = modal(purchase ? (rec.id ? 'Purchase order' : 'New purchase order') : rec.id ? 'Sales order' : 'New sales order', `<form class="sales-order-form" novalidate><fieldset ${writable ? '' : 'disabled'}><div class="sale-header-fields">${headers.map(f => field(f, record[f.name])).join('')}</div><p class="page-sub">${purchase ? 'Use the stock unit and cost for each item. Saving does not change stock: when the goods arrive, press Post to stock.' : 'Add all items for one customer. Saving does not change stock: when the goods leave, press Dispatch stock.'}</p><div data-sale-lines></div><button type="button" class="ghost" data-sale-add>Add another item</button></fieldset><div class="sale-total"><span>Order total</span><b data-sale-total class="tnum"></b></div><p class="auth-err" data-sale-error role="alert"></p><div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button>${writable ? '<button type="submit" class="pill-btn solid">Save sale</button>' : ''}</div></form>`, { wide: true });
@@ -2451,6 +2459,12 @@
     return false;
   }
   main.addEventListener('input', (e) => { if (e.target.matches('[data-wbq]')) { wbQuery = e.target.value; wallBoardsPage(); } });
+  main.addEventListener('change', (e) => { if (e.target.matches('[data-ibrand-select]')) { itemBrand = e.target.value; PAGES.items(); } });
+  // keep the selected category tab in view when a tab bar is wider than the screen
+  new MutationObserver(() => main.querySelectorAll('.tabbar').forEach((bar) => {
+    const on = bar.querySelector('.on');
+    if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2);
+  })).observe(main, { childList: true });
 
   function moduleClick(e) {
     if (e.target.closest('[data-new-customer]')) { clientForm({}); return true; }
