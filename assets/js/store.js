@@ -336,13 +336,20 @@
   window.GT = {
     db, auth, staff, load, clearAll, loadDemo, COMPANY, totals, money, moneyShort, esc, uid, iso, daysAgo,
     inventory: {
-      async postDocument(col, id) { const failures = writeFailures; await queue; if (failures !== writeFailures) throw new Error('A pending save failed. Reload and review the document before posting.'); const result = await rpc(col === 'transfers' ? 'post_inventory_transfer' : 'post_inventory_document', col === 'transfers' ? { p_record: id } : { p_col: col, p_record: id }); await load(); return result; },
-      async history() { return rest('GET', 'inventory_movements?select=*&order=created_at.desc,id.desc&limit=500'); },
+      async postDocument(col, id) { const failures = writeFailures; await queue; if (failures !== writeFailures) throw new Error('A pending save failed. Reload and review the document before posting.'); const result = await rpc(col === 'returns' ? 'post_inventory_return' : col === 'transfers' ? 'post_inventory_transfer' : 'post_inventory_document', ['returns','transfers'].includes(col) ? { p_record: id } : { p_col: col, p_record: id }); await load(); return result; },
+      async history() {
+        const rows=[];
+        for (;;) {
+          const batch=await rest('GET','inventory_movements?select=*&order=created_at.desc,id.desc&limit=500&offset='+rows.length);
+          rows.push(...batch);
+          if(batch.length<500)return [...new Map(rows.map(r=>[r.id,r])).values()];
+        }
+      },
       async post(data) {
         const failures = writeFailures;
         await queue;
         if (failures !== writeFailures) throw new Error('A pending save failed. Reload and review stock before posting.');
-        const result = await rpc('post_inventory', data);
+        const result = await rpc('p_previous' in data ? 'post_inventory_count' : 'post_inventory', data);
         await load();
         return result;
       },

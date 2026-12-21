@@ -1,4 +1,6 @@
--- Run after the original schema and migrations 002-009. No existing quantities or prices are changed.
+-- Run the ENTIRE file in a new Supabase SQL Editor query after the original schema and migrations 002-009.
+-- Do not run a highlighted fragment of a function. No existing quantities or prices are changed.
+-- If migration 011 was already installed, run 011 again AFTER this file.
 begin;
 
 -- A board finish may be stocked in each warehouse; category pricing stays shared.
@@ -90,7 +92,8 @@ begin
     'value', q * p,                                   -- calculated stock value
     'item', b || ' ' || t || ' — ' || f);
   return new;
-end $$;
+end;
+$$;
 
 create table if not exists public.inventory_movements (
   id text primary key,
@@ -143,7 +146,8 @@ begin
     raise exception 'Item, warehouse and unit cannot change while a stock row holds quantity. Create a separate batch.';
   end if;
   return new;
-end $$;
+end;
+$$;
 drop trigger if exists zz_inventory_balance_guard on public.records;
 create trigger zz_inventory_balance_guard before insert or update or delete on public.records for each row execute function public.inventory_balance_guard();
 
@@ -163,7 +167,8 @@ begin
   insert into public.inventory_movements(id,stock_id,kind,quantity,before_qty,after_qty,reserved_qty,damaged_qty,reference,reason,snapshot)
   values (coalesce(m->>'id', 'mv_'||replace(gen_random_uuid()::text,'-','')),new.id,op,delta,coalesce((b->>'qty')::numeric,0),coalesce((new.data->>'qty')::numeric,0),coalesce((new.data->>'reservedQty')::numeric,0),coalesce((new.data->>'damagedQty')::numeric,0),coalesce(m->>'reference',''),coalesce(m->>'reason','Opening balance or manual stock edit'),new.data);
   return new;
-end $$;
+end;
+$$;
 drop trigger if exists inventory_audit on public.records;
 create trigger inventory_audit after insert or update on public.records for each row execute function public.inventory_audit();
 
@@ -198,7 +203,8 @@ begin
   perform set_config('gorpat.inventory_operation',p_id,true);
   update public.records set data=s||jsonb_build_object('qty',q,'reservedQty',r,'damagedQty',d,'lastMovement',jsonb_build_object('id',p_id,'kind',p_kind,'quantity',p_quantity,'reference',p_reference,'reason',p_reason)) where col='stock' and id=p_stock;
   return jsonb_build_object('id',p_id,'qty',q,'reservedQty',r,'damagedQty',d);
-end $$;
+end;
+$$;
 revoke all on function public.inventory_balance_guard(), public.inventory_audit(), public.post_inventory(text,text,text,numeric,text,text) from public, anon, authenticated;
 grant execute on function public.post_inventory(text,text,text,numeric,text,text) to authenticated;
 
@@ -241,7 +247,8 @@ begin
   perform set_config('gorpat.inventory_document',p_record,true);
   update public.records set data=doc||jsonb_build_object('inventoryPosted',true,'inventoryMovementId',marker,'inventoryPostedAt',now())||case when p_col='packages' then jsonb_build_object('status','Shipped') else '{}'::jsonb end where col=p_col and id=p_record;
   return result;
-end $$;
+end;
+$$;
 create or replace function public.inventory_document_guard() returns trigger
 language plpgsql security definer set search_path=public as $$
 begin
@@ -251,7 +258,8 @@ begin
   if tg_op='UPDATE' and old.col='sales_orders' and exists(select 1 from public.records where col='packages' and data->>'orderId'=old.id and data->>'inventoryPosted'='true') and (new.data->>'qty' is distinct from old.data->>'qty' or new.data->>'unit' is distinct from old.data->>'unit' or new.data->>'itemId' is distinct from old.data->>'itemId' or new.data->>'clientId' is distinct from old.data->>'clientId') then raise exception 'A dispatched order cannot change its quantity, unit, variant or customer.'; end if;
   if new.col in ('purchase_receives','packages','stock_adjustments','transfers') and new.data->>'inventoryPosted'='true' and current_setting('gorpat.inventory_document',true) is distinct from new.id then raise exception 'Use Post to stock to mark a document posted.'; end if;
   return new;
-end $$;
+end;
+$$;
 drop trigger if exists inventory_document_guard on public.records;
 create trigger inventory_document_guard before insert or update or delete on public.records for each row execute function public.inventory_document_guard();
 revoke all on function public.post_inventory_document(text,text), public.inventory_document_guard() from public, anon, authenticated;
@@ -280,7 +288,15 @@ begin
   perform set_config('gorpat.inventory_document',p_record,true);
   update public.records set data=doc||jsonb_build_object('inventoryPosted',true,'status','Completed','inventoryPostedAt',now()) where col='transfers' and id=p_record;
   return result;
-end $$;
+end;
+$$;
 revoke all on function public.post_inventory_transfer(text) from public, anon, authenticated;
 grant execute on function public.post_inventory_transfer(text) to authenticated;
 commit;
+
+-- This result confirms that execution reached the end of the complete file.
+select '010_inventory_movements installed' as migration_status,
+       to_regclass('public.inventory_movements') is not null as movement_table_ready,
+       to_regprocedure('public.post_inventory(text,text,text,numeric,text,text)') is not null as stock_posting_ready,
+       to_regprocedure('public.post_inventory_document(text,text)') is not null as document_posting_ready,
+       to_regprocedure('public.post_inventory_transfer(text)') is not null as transfers_ready;

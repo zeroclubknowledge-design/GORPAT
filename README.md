@@ -1,5 +1,8 @@
 # Gorpat Trading Limited — website and admin
 
+**Inventory upgrade** — After 010 and 011 (or the combined repair), apply [012_inventory_controls.sql](supabase/012_inventory_controls.sql) before deploying this version. See the [inventory audit and operating guide](docs/GORPAT_INVENTORY_GUIDE.md) for purchasing, returns, counts, warehouse filters, order invoicing and remaining limitations.
+
+
 Public website plus a staff admin dashboard (clients, procurement, invoices, quotations, expenses, payments, vendors, reports), backed by **Supabase** (Postgres database + sign-in). The site itself is plain HTML/CSS/JS with no build step and no libraries, so it can be hosted for free on GitHub Pages.
 
 | Path | What it is |

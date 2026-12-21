@@ -78,7 +78,7 @@
     modalEl.hidden = false;
     const m = $('.modal', modalEl);
     const first = m.querySelector('input:not([type=hidden]),select,textarea');
-    if (first) setTimeout(() => first.focus(), 30);
+    if (first) first.focus({preventScroll:true});
     if (onOpen) onOpen(m);
     return m;
   }
@@ -115,7 +115,7 @@
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       let ok = true;
-      form.querySelectorAll('[required]').forEach((el) => { const bad = !el.value.trim(); el.style.borderColor = bad ? 'var(--red)' : ''; if (bad) ok = false; });
+      form.querySelectorAll('[required]').forEach((el) => { const bad = !el.value.trim(); const control=el._gsTrig||el; control.style.borderColor = bad ? 'var(--red)' : ''; if (bad && ok){control.focus();toast('Complete the highlighted field.');ok=false;} });
       if (!ok) return;
       if (!form.checkValidity()) { form.reportValidity(); return; }
       const data = Object.fromEntries(new FormData(form));
@@ -613,7 +613,7 @@
       { name: 'item', label: 'Item(s)', required: true },
       { name: 'clientId', label: 'Client', type: 'select', options: () => [['', '—']].concat(db.all('clients').map((c) => [c.id, c.company || c.name])), half: true },
       { name: 'vendorId', label: 'Vendor', type: 'select', options: () => [['', '—']].concat(db.all('vendors').map((v) => [v.id, v.name])), half: true },
-      { name: 'category', label: 'Category', type: 'select', options: ['Oil & gas materials', 'Industrial equipment', 'Building materials', 'Medical supplies', 'IT & office', 'General merchandise'], half: true },
+      { name: 'category', label: 'Category', type: 'select', options: [...STOCK_CATEGORIES.map(([,label])=>label),'Oil & gas materials', 'Industrial equipment', 'Building materials', 'Medical supplies', 'IT & office', 'General merchandise'], half: true },
       { name: 'status', label: 'Status', type: 'select', options: ['Sourcing', 'Ordered', 'In transit', 'Delivered'], half: true },
       { name: 'qty', label: 'Quantity', type: 'number', min: 0, half: true }, { name: 'value', label: 'Order value', type: 'number', min: 0, step: 'any', half: true }],
     expenses: [{ name: 'desc', label: 'Description', required: true }, { name: 'category', label: 'Category', type: 'select', options: ['Freight & clearing', 'Transport', 'Office', 'Salaries', 'Purchases', 'Utilities', 'Other'], half: true },
@@ -621,6 +621,8 @@
       { name: 'amount', label: 'Amount', type: 'number', min: 0, step: 'any', required: true, half: true }, { name: 'date', label: 'Date', type: 'date', half: true }],
   };
   function editRecord(col, id) {
+    if (col === 'items' && String(id).startsWith('board-')) { const b = db.get('stock', String(id).slice(6)); return b && (GT.can('write', 'stock') ? boardForm(b) : toast('Ask an admin with stock access to edit board colours.')); }
+    if (col === 'procurement' && (!id || db.get(col,id)?.items)) return salesOrderForm(id ? db.get(col,id) : {}, true);
     if (col === 'sales_orders') return salesOrderForm(id ? db.get(col, id) : {});
     if (id && (db.get(col, id) || {}).inventoryPosted) return viewRecord(col, db.get(col, id));
     if (col === 'stock' && ((id && db.get('stock', id) || {}).category === 'Aluminium materials' || !id && stockCategoryKey() === 'aluminium-materials')) return aluminiumStockForm(id ? db.get('stock', id) : {});
@@ -631,16 +633,30 @@
     if (!FIELDS[col]) return;
     const rec = id ? db.get(col, id) : (DEF[col] ? DEF[col]() : { date: today(), status: 'Sourcing', ref: col === 'procurement' ? 'PO-' + (1000 + db.all('procurement').length + 1) : '' });
     if (id && !rec) return;
-    if (!GT.can('write', col)) return viewRecord(col, rec);
+    if (!GT.can('write', col) || (col==='cost_ledger' && rec.stockId)) return viewRecord(col, rec);
     const recordModal = formModal((id ? 'Edit ' : 'New ') + (TITLES[col] || { vendors: 'vendor', procurement: 'procurement order', expenses: 'expense' }[col]), FIELDS[col], rec, (d) => {
       if (HOOK[col]) HOOK[col](d, id ? db.get(col, id) : null);
       if (id) db.update(col, id, d); else db.insert(col, d); toast('Saved'); route();
     }, id && col !== 'stock' ? { onDelete: () => { db.remove(col, id); route(); } } : {});
     customerQuickAdd(recordModal);
-    if (col === 'packages') packageOrderLines(recordModal, rec);
+    if(col==='returns') recordModal.querySelector('[name=packageId]').addEventListener('change',e=>{
+      const pkg=db.get('packages',e.target.value), order=pkg && db.get('sales_orders',pkg.orderId);
+      if(!order)return;
+      const f=recordModal.querySelector('form').elements;
+      f.clientId.value=order.clientId; GTSelect.refresh(f.clientId); f.item.value=pkg.item; f.qty.value=pkg.qty;
+    });
+    if(col==='stock' && id) lockBalance(recordModal);
+    if (['packages','purchase_receives'].includes(col)) packageOrderLines(recordModal, rec, col==='purchase_receives');
+    if(['packages','transfers'].includes(col)){
+      const status=recordModal.querySelector('[name=status]');
+      for(const option of status.options) if(['Shipped','Delivered','Completed'].includes(option.value) && option.value!==rec.status)option.disabled=true;
+    }
     if (col === 'stock') $('[name=itemId]', recordModal).addEventListener('change', e => {
       const item = db.get('items', e.target.value); if (!item) return;
       for (const [name, value] of Object.entries({ item: itemTitle(item), sku: item.code, category: itemGroup(item), unit: item.unit || 'pc', reorderLevel: item.reorderLevel || 0 })) $('[name=' + name + ']', recordModal).value = value;
+      if(!id && itemGroup(item)===ITEM_GROUP_DEFAULT) return aluminiumStockForm({...item,id:undefined,itemId:item.id,sku:item.code,item:item.name,category:ITEM_GROUP_DEFAULT});
+      if(!id && itemGroup(item)===GT_BOARDS.CATEGORY) return boardForm({itemId:item.id,finish:item.colour||''});
+      GTSelect.refresh();
       if (!id && item.purchaseCost != null) $('[name=unitCost]', recordModal).value = item.purchaseCost;
     });
     if (col === 'stock') $('[name=category]', recordModal).addEventListener('change', (e) => {
@@ -649,6 +665,10 @@
     });
   }
 
+  function lockBalance(root) {
+    root.querySelectorAll('[name=qty],[name=damagedQty]').forEach(el=>{el.readOnly=true;});
+    root.querySelector('.modal-foot').insertAdjacentHTML('beforebegin','<p class="page-sub">Use Receive / issue stock to record movements, counts or damage.</p>');
+  }
   function customerQuickAdd(recordModal) {
     const customerSelect = $('[name=clientId]', recordModal);
     if (customerSelect && GT.can('write', 'clients')) {
@@ -663,21 +683,26 @@
       });
     }
   }
-  function packageOrderLines(root, rec) {
-    const orderSelect = $('[name=orderId]', root), lineSelect = $('[name=orderLineId]', root);
+  function packageOrderLines(root, rec, purchase) {
+    const collection = purchase ? 'procurement' : 'sales_orders';
+    const orderSelect = $(purchase ? '[name=purchaseId]' : '[name=orderId]', root), lineSelect = $('[name=orderLineId]', root);
     const fill = () => {
-      const order = db.get('sales_orders', orderSelect.value), line = GT_SALES.lines(order).find(l => l.id === lineSelect.value);
+      const order = db.get(collection, orderSelect.value), line = order && remainingLines(order,purchase).find(l => l.id === lineSelect.value);
       if (!line) return;
+      $('[name=qty]',root).value=line.remaining;
       $('[name=item]', root).value = line.desc; $('[name=unit]', root).value = line.unit || 'pc';
       if (window.GTSelect) GTSelect.refresh($('[name=unit]', root));
     };
     const choices = (selected, autofill) => {
-      const lines = GT_SALES.lines(db.get('sales_orders', orderSelect.value));
-      lineSelect.replaceChildren(new Option('Select sales order item', ''), ...lines.map(l => new Option(`${l.desc} / ${l.qty} ${l.unit}`, l.id)));
+      const order=db.get(collection,orderSelect.value), lines=order?remainingLines(order,purchase):[];
+      lineSelect.required=!!order?.items;
+      lineSelect.replaceChildren(new Option('Select order item', ''), ...lines.map(l => new Option(`${l.desc} / ${l.remaining} ${l.unit} remaining`, l.id)));
       lineSelect.value = lines.some(l => l.id === selected) ? selected : lines.length === 1 ? lines[0].id : '';
       if (window.GTSelect) GTSelect.refresh(lineSelect); if (autofill) fill();
     };
     choices(rec.orderLineId || '', false);
+    const batch=$('[name=stockId]',root);
+    batch.addEventListener('change',()=>{const r=db.get('stock',batch.value); if(!r)return; for(const [k,v] of Object.entries({warehouseId:r.warehouseId,unit:GT_INVENTORY.unit(r),batch:r.batch,item:r.item})){const el=root.querySelector('[name='+k+']');if(el){el.value=v||'';if(el.tagName==='SELECT') GTSelect.refresh(el);}}});
     orderSelect.addEventListener('change', () => choices('', true)); lineSelect.addEventListener('change', fill);
   }
 
@@ -727,12 +752,31 @@
     { label: 'Vendor', get: (r) => r.name }, { label: 'Category', get: (r) => r.category }, { label: 'Contact', get: (r) => r.contact }, { label: 'Phone', get: (r) => r.phone },
     { label: 'Orders', r: true, get: (r) => db.all('procurement').filter((p) => p.vendorId === r.id).length }] });
 
+  function remainingLines(order,purchase) {
+    const docs = db.all(purchase?'purchase_receives':'packages').filter(d=>
+      (purchase?d.purchaseId:d.orderId)===order.id && (d.inventoryPosted || (!purchase && ['Shipped','Delivered'].includes(d.status))));
+    const lines=GT_SALES.lines(order);
+    return lines.map(line=>{
+      const posted=sum(docs.filter(d=>d.orderLineId===line.id || (!d.orderLineId && (lines.length===1 || line.id==='legacy'))),d=>d.qty);
+      return {...line,remaining:Math.max(0,Number((line.qty-posted).toFixed(8)))};
+    });
+  }
+  const outstandingColumn=purchase=>({label:purchase?'To receive':'To dispatch',get:r=>{
+    if(r.status==='Cancelled')return '-';
+    const lines=remainingLines(r,purchase).filter(l=>l.remaining>0);
+    return lines.length ? lines.map(l=>l.desc+' × '+num(l.remaining)+' '+l.unit).join(' / ') : 'Fulfilled';
+  }});
   PAGES.procurement = function () {
     const proc = db.all('procurement');
     const pipe = ['Sourcing', 'Ordered', 'In transit', 'Delivered'].map((s, i) => { const n = proc.filter((p) => p.status === s); return `<div class="pipe p${i + 1}"><small>${s}</small><b class="tnum">${n.length}</b><small class="tnum">${moneyShort(n.reduce((a, p) => a + p.value, 0))}</small></div>`; }).join('');
-    tablePage({ key: 'pr', title: 'Purchase orders', col: 'procurement', addLabel: 'NEW PROCUREMENT ORDER', extraTop: `<div class="pipeline">${pipe}</div>`, columns: [
-      { label: 'Ref', get: (r) => r.ref }, { label: 'Date', get: (r) => fmtD(r.date) }, { label: 'Item', get: (r) => r.item }, { label: 'Client', get: (r) => (client(r.clientId) || {}).company || '—' },
-      { label: 'Vendor', get: (r) => (vendor(r.vendorId) || {}).name || '—' }, { label: 'Value', r: true, get: (r) => money(r.value) }, { label: 'Status', html: true, get: (r) => chip(r.status) }] });
+    const toReceive = proc.filter((r) => orderStockState(r, true).kind === 'ready').length;
+    tablePage({ key: 'pr', title: 'Purchase orders', col: 'procurement', addLabel: 'New purchase order',
+      extraTop: `<div class="module-intro"><p>Orders placed with suppliers. When goods arrive, press <b>Post to stock</b> on the order: choose the stock batch for each item and stock goes up. Nothing changes stock until then.</p><div>${canSee('receipts') ? '<a href="#/receipts">Purchase receives &rarr;</a>' : ''}${canSee('bills') ? '<a href="#/bills">Bills &rarr;</a>' : ''}</div></div>`
+        + kpiRow([['All orders', proc.length], ['Waiting to be received', toReceive, '', toReceive > 0], ['Open order value', moneyShort(sum(proc.filter((r) => !['Cancelled'].includes(r.status) && orderStockState(r, true).kind !== 'done'), (r) => Array.isArray(r.items) ? GT_SALES.total(r) : Number(r.value) || 0))]])
+        + `<div class="pipeline">${pipe}</div>`,
+      columns: [
+      { label: 'Reference', get: (r) => r.ref }, { label: 'Date', get: (r) => fmtD(r.date) }, { label: 'Supplier', get: (r) => (vendor(r.vendorId) || {}).name || '-' }, ...(GT.can('read','purchase_receives')?[stockActionColumn(true)]:[]), { label: 'Items', get: (r) => GT_SALES.lines(r).map((l) => l.desc).join(' / ') || r.item || '-' }, { label: 'Quantities', get: GT_SALES.quantities },
+      { label: 'Order value', r: true, get: (r) => money(Array.isArray(r.items) ? GT_SALES.total(r) : r.value) }, ...(GT.can('read','purchase_receives')?[outstandingColumn(true)]:[]), { label: 'Status', html: true, get: (r) => chip(r.status) }] });
   };
 
   PAGES.expenses = function () {
@@ -1134,10 +1178,7 @@
         const item = db.get('items', d.itemId);
         if (!item || GT_INVENTORY.unit(combined) !== (item.unit || 'pc')) throw new Error('Select a catalogue variant with the same stock base unit.');
       }
-      // every unit-cost change is written to the cost ledger automatically
-      if (old && Number(old.unitCost) !== Number(d.unitCost) && GT.can('write', 'cost_ledger')) {
-        db.insert('cost_ledger', { date: today(), item: d.item, vendorId: d.vendorId || '', change: 'Revalued', oldCost: Number(old.unitCost) || 0, newCost: Number(d.unitCost) || 0, reason: `Edited in Stock & batches${d.batch ? ' (batch ' + d.batch + ')' : ''}` });
-      }
+      // Migration 012 records valuation changes only after the stock write succeeds.
     },
   };
 
@@ -1180,13 +1221,13 @@
     }
     const rts = db.all('returns');
     tablePage({ key: 'rt', title: 'Returns & credit notes', col: 'returns', tabs, addLabel: 'LOG RETURN',
-      extraTop: subhead('Damaged, expired or wrongly delivered goods sent back by clients') + kpiRow([['Pending review', rts.filter((r) => r.status === 'Pending').length, '', true], ['Approved', rts.filter((r) => r.status === 'Approved').length], ['Credited', rts.filter((r) => r.status === 'Credited').length], ['Rejected', rts.filter((r) => r.status === 'Rejected').length]]),
+      extraTop: subhead('Select a posted dispatch, inspect the goods and approve the return before posting. Damaged goods stay off the available balance.') + kpiRow([['Pending review', rts.filter((r) => r.status === 'Pending').length, '', true], ['Approved', rts.filter((r) => r.status === 'Approved').length], ['Credited', rts.filter((r) => r.status === 'Credited').length], ['Rejected', rts.filter((r) => r.status === 'Rejected').length]]),
       columns: [{ label: 'Return', get: (r) => r.ref }, { label: 'Date', get: (r) => fmtD(r.date) }, { label: 'Client', get: (r) => cl(r.clientId) }, { label: 'Item', get: (r) => r.item },
-        { label: 'Qty', r: true, get: (r) => num(r.qty) }, { label: 'Reason', get: (r) => r.reason }, { label: 'Invoice', get: (r) => inv(r.invoiceId) }, { label: 'Status', html: true, get: (r) => sc(r.status) }] });
+        { label: 'Qty', r: true, get: (r) => num(r.qty) }, { label: 'Reason', get: (r) => r.reason }, { label: 'Invoice', get: (r) => inv(r.invoiceId) }, { label: 'Status', html: true, get: (r) => sc(r.status) }, {label:'Condition',get:r=>r.condition||'-'}, postingColumn('returns')] });
   };
 
   /* ---------- Warehouses & stock ---------- */
-  const onHand = (wid) => sum(db.all('stock').filter((s) => s.warehouseId === wid), (s) => s.qty);
+  const siteStock = w => GT_INVENTORY.warehouse(db.all('stock'),w);
   function batchState(s) {
     if (!s.expiry) return 'No expiry';
     const d = daysBetween(today(), s.expiry);
@@ -1194,14 +1235,14 @@
   }
   PAGES.warehouses = function () {
     const ws = db.all('warehouses');
-    const pctOf = (w) => (Number(w.capacity) ? Math.round(onHand(w.id) / w.capacity * 100) : 0);
+    const pctOf = w => siteStock(w).percent;
     const hot = ws.filter((w) => pctOf(w) >= 90);
-    main.innerHTML = `<div class="page">${head('Warehouses', { label: 'NEW WAREHOUSE', act: 'add-warehouses' })}${subhead('Capacity and how full each site is, from the stock recorded in Stock &amp; batches')}
+    main.innerHTML = `<div class="page">${head('Warehouses', { label: 'NEW WAREHOUSE', act: 'add-warehouses' })}${subhead('On hand is grouped by unit. Capacity percentages require one matching unit, such as pc, sheet or kg.')}
       ${hot.map((w) => `<a class="notice" href="#/transfers"><b>${esc(w.name)} is ${pctOf(w)}% full</b><span>Plan a transfer →</span></a>`).join('')}
-      <div class="card-grid">${ws.map((w) => { const oh = onHand(w.id), pct = Math.min(100, pctOf(w)); return `<article class="tile" data-edit="warehouses:${w.id}" tabindex="0">
+      <div class="card-grid">${ws.map((w) => { const oh = siteStock(w).totals.map(([u,q])=>num(q)+' '+u).join(' / ') || '0', pct = Math.min(100, pctOf(w)); return `<article class="tile" data-edit="warehouses:${w.id}" tabindex="0">
         <h4>${esc(w.name)}</h4><small>${esc([w.location, w.type].filter(Boolean).join(' · ') || '—')}</small>
         <div class="util"><div class="util-top"><span>Utilisation</span><b class="tnum">${Number(w.capacity) ? pctOf(w) + '%' : '—'}</b></div><div class="util-bar"><i style="width:${pct}%" class="${pct >= 90 ? 'hot' : pct >= 75 ? 'warm' : ''}"></i></div></div>
-        <dl class="tile-stats"><div><dt>Capacity</dt><dd class="tnum">${Number(w.capacity) ? num(w.capacity) + ' ' + esc(w.unit || '') : '—'}</dd></div><div><dt>On hand</dt><dd class="tnum">${num(oh)} ${esc(w.unit || '')}</dd></div></dl></article>`; }).join('') || '<div class="empty">No warehouses yet.</div>'}</div>
+        <dl class="tile-stats"><div><dt>Capacity</dt><dd class="tnum">${Number(w.capacity) ? num(w.capacity) + ' ' + esc(w.unit || '') : '—'}</dd></div><div><dt>On hand</dt><dd class="tnum">${esc(oh)}</dd></div></dl></article>`; }).join('') || '<div class="empty">No warehouses yet.</div>'}</div>
     </div>${fab('NEW WAREHOUSE', 'add-warehouses')}`;
   };
   function aluminiumStockPage() {
@@ -1314,6 +1355,7 @@
       if (rec.id) db.update('stock', rec.id, d); else db.insert('stock', d);
       toast('Aluminium stock saved'); route();
     });
+    if(rec.id) lockBalance(dlg);
     dlg.classList.add('wide', 'aluminium-form');
     const form = $('form', dlg);
     $('.modal-foot', dlg).insertAdjacentHTML('beforebegin', '<div class="al-calculation" aria-live="polite"></div>');
@@ -1329,18 +1371,29 @@
     });
     form.addEventListener('input', preview); form.addEventListener('change', preview); preview();
   }
+  let inventoryFilter='all', siteFilter='';
   PAGES.stock = function () {
     const key = stockCategoryOptions().some(([k]) => k === stockCategoryKey()) ? stockCategoryKey() : 'all';
     if (key === 'aluminium-materials') return aluminiumStockPage();
     if (key === GT_BOARDS.PAGE_KEY) return wallBoardsPage();
-    const rows = stockCategoryRows(key).slice().sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
+    const locationRows=stockCategoryRows(key).filter(r=>!siteFilter || (r.warehouseId||'none')===siteFilter);
+    const filters = {
+      all:['All batches',()=>true],
+      low:['Reorder',r=>GT_INVENTORY.balance(r).available<=Number(r.reorderLevel||0)],
+      reserved:['Reserved',r=>Number(r.reservedQty)>0],
+      damaged:['Damaged',r=>Number(r.damagedQty)>0],
+      expired:['Expired',r=>GT_INVENTORY.expired(r)],
+      review:['Needs review',r=>!r.itemId || !db.get('items',r.itemId) || !db.get('warehouses',r.warehouseId) || !(Number(r.unitCost)>0)]
+    };
+    const segments='<div class="seg tabs">'+Object.entries(filters).map(([k,[label,match]])=>`<button data-inv-filter="${k}" class="${k===inventoryFilter?'on':''}">${label} (${locationRows.filter(match).length})</button>`).join('')+'</div>';
+    const rows = locationRows.filter(filters[inventoryFilter][1]).sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
     const soon = rows.filter((s) => batchState(s) === 'Expiring soon').length, gone = rows.filter((s) => batchState(s) === 'Expired').length;
     tablePage({ key: 'st', title: 'Stock & batches', col: 'stock', rows, addLabel: 'ADD BATCH',
-      tabs: `<label class="stock-category-filter">Stock category<select data-stock-category aria-label="Filter by stock category">${stockCategoryOptions().map(([k, label]) => `<option value="${k}" ${key === k ? 'selected' : ''}>${esc(label)} (${stockCategoryRows(k).length})</option>`).join('')}</select></label>`,
-      extraTop: subhead('Receive, reserve, dispatch and count stock using Receive / issue stock. Available stock excludes reservations and damaged goods. Quantities are shown in each batch’s own unit.')
-        + kpiRow([['Stock value', moneyShort(sum(rows, (s) => (s.qty || 0) * (s.unitCost || 0))), `${rows.length} batch${rows.length === 1 ? '' : 'es'}`, true], ['Expiring within 14 days', soon], ['Expired', gone], ['Warehouses', db.all('warehouses').length]]),
+      tabs: `<label class="stock-category-filter">Stock category<select data-stock-category aria-label="Filter by stock category">${stockCategoryOptions().map(([k, label]) => `<option value="${k}" ${key === k ? 'selected' : ''}>${esc(label)} (${stockCategoryRows(k).length})</option>`).join('')}</select></label><label class="stock-category-filter">Warehouse<select data-site-filter>${[['','All warehouses'],['none','Unassigned'],...db.all('warehouses').map(w=>[w.id,w.name])].map(([id,label])=>`<option value="${esc(id)}" ${id===siteFilter?'selected':''}>${esc(label)}</option>`).join('')}</select></label>`,
+      extraTop: subhead('Receive, reserve, dispatch and count stock using Receive / issue stock. Available excludes expired, reserved and damaged goods. Needs review flags missing links, locations or costs. Quantities are shown in each batch’s own unit.')
+        + kpiRow([['Stock value', moneyShort(sum(rows, (s) => (s.qty || 0) * (s.unitCost || 0))), `${rows.length} batch${rows.length === 1 ? '' : 'es'}`, true], ['Expiring within 14 days', soon], ['Expired', gone], ['Warehouses', db.all('warehouses').length]]) + segments,
       columns: [{ label: 'Item', get: (r) => r.item }, { label: 'Category', get: stockCategoryLabel }, { label: 'Warehouse', get: (r) => nm('warehouses', r.warehouseId) }, { label: 'Batch', get: (r) => r.batch || '-' },
-        { label: 'Expiry', get: (r) => (r.expiry ? fmtD(r.expiry) : '-') }, { label: 'Unit', get: r => r.unit || 'pc' },
+        { label: 'Expiry', get: (r) => (r.expiry ? fmtD(r.expiry) : '-') }, { label: 'Unit', get: GT_INVENTORY.unit },
         { label: 'On hand', r: true, get: r => num(GT_INVENTORY.balance(r).qty) }, { label: 'Reserved', r: true, get: r => num(GT_INVENTORY.balance(r).reserved) },
         { label: 'Damaged', r: true, get: r => num(GT_INVENTORY.balance(r).damaged) }, { label: 'Available', r: true, get: r => num(GT_INVENTORY.balance(r).available) },
         { label: 'Reorder', get: r => GT_INVENTORY.balance(r).available <= Number(r.reorderLevel || 0) ? 'Reorder' : 'In stock' }, { label: 'Unit cost', r: true, get: (r) => money(r.unitCost) },
@@ -1590,7 +1643,7 @@
   const categorizeItem = (name) => { for (const [c, re] of ITEM_CATS) if (re.test(name || '')) return c; return 'Other profiles'; };
   const ITEM_CAT_ORDER = ITEM_CATS.map((c) => c[0]).concat('Other profiles');
   const itemCats = () => { const set = new Set(ITEM_CAT_ORDER); db.all('items').forEach((i) => i.category && set.add(i.category)); return [...set]; };
-  const itemKey = (i) => [i.code, i.gauge ?? '', i.length ?? '', i.name || '', i.weight ?? '', i.colour || '', i.size || ''].join('|');
+  const itemKey = (i) => [itemGroup(i),i.brand||'',i.unit||'pc',i.code, i.gauge ?? '', i.length ?? '', i.name || '', i.weight ?? '', i.colour || '', i.size || ''].join('|');
   const itemTitle = (i) => { const { colour, size } = GT_COLOURS.split(i); const x = [colour, size].filter(Boolean).join(', '); return x ? `${i.name} (${x})` : i.name || ''; };
   // colour cell: a small swatch (approximate chip colour) + the saved name
   const colourCell = (r) => { const c = GT_COLOURS.split(r).colour; if (!c) return '<span style="color:var(--muted)">—</span>'; const h = GT_COLOURS.hexOf(c);
@@ -1622,7 +1675,7 @@
   // new items start in the category group being viewed (Item categories page or a filtered Items list)
   DEF.items = () => { const [, page, key] = location.hash.split('/'); return { unit: 'pc', active: 'true', group: (page === 'categories' && groupLabel(key)) || (page === 'items' && itemGrp !== 'All' && itemGrp) || ITEM_GROUP_DEFAULT }; };
   TITLES.items = 'item';
-  HOOK.items = (d) => {
+  HOOK.items = (d,old) => {
     d.code = (d.code || '').trim(); d.name = (d.name || '').replace(/\s+/g, ' ').trim();
     d.colour = (d.colour || '').replace(/\s+/g, ' ').trim(); d.size = (d.size || '').replace(/\s+/g, ' ').trim();
     if (GT_COLOURS.isSize(d.colour) && !d.size) { d.size = d.colour; d.colour = ''; } // a size typed into the colour box
@@ -1632,15 +1685,25 @@
     d.group = itemGroup(d);
     d.category = (d.category || '').trim() || (d.group === ITEM_GROUP_DEFAULT ? categorizeItem(d.name) : 'General');
     d.active = d.active !== 'false' && d.active !== false;
-    Object.keys(d).forEach((k) => { if (d[k] === null) delete d[k]; });
+    d.barcode=(d.barcode||'').trim();
+    if(!d.code || !d.name)throw new Error('Enter the item code and name.');
+    if(d.barcode && db.all('items').some(i=>i.id!==old?.id && String(i.barcode||'').trim().toLowerCase()===d.barcode.toLowerCase()))throw new Error('Barcode already assigned to another variant.');
+    if(Boolean((d.purchaseUnit||'').trim())!==Boolean(d.packSize))throw new Error('Enter both the purchase pack name and its size, or leave both blank.');
   };
 
   let itemCat = 'All', itemBrand = 'All', itemGrp = 'All';
+  // board products are kept as board stock (one row per brand + type + category + colour), not as
+  // catalogue items: shown on the Items page as products of the Cladding / partition boards group
+  const boardCatName = (type, cat) => `${type}: ${cat}`;
+  const BOARD_CAT_NAMES = [...new Set(GT_BOARDS.BRANDS.flatMap((b) => b.cladding))].map((c) => boardCatName('Cladding', c)).concat(boardCatName('Partition', 'Normal colours'));
+  const boardProducts = () => (canSee('stock') ? db.all('stock').filter((r) => GT_BOARDS.isBoard(r) && !GT_BOARDS.isLegacy(r)) : []).map((r) => ({
+    id: 'board-' + r.id, board: r, code: r.sku || '—', name: `${r.brand} ${String(r.boardType || '').toLowerCase()} board`, colour: r.finish || '', size: r.boardType || '',
+    category: boardCatName(r.boardType, r.boardCategory), group: GT_BOARDS.CATEGORY, brand: r.brand, unit: 'sheet', price: r.unitCost, active: true }));
   PAGES.items = function () {
-    const every = db.all('items'), groups = STOCK_CATEGORIES.map(([, label]) => label).filter((g) => every.some((i) => itemGroup(i) === g));
+    const every = db.all('items').concat(boardProducts()), groups = STOCK_CATEGORIES.map(([, label]) => label);
     if (itemGrp !== 'All' && !groups.includes(itemGrp)) itemGrp = 'All';
     const all = itemGrp === 'All' ? every : every.filter((i) => itemGroup(i) === itemGrp);
-    const cats = itemCats().filter((c) => all.some((i) => i.category === c));
+    const cats = (itemGrp === GT_BOARDS.CATEGORY ? BOARD_CAT_NAMES : []).concat(itemCats().filter((c) => !BOARD_CAT_NAMES.includes(c) && all.some((i) => i.category === c)));
     if (itemCat !== 'All' && !cats.includes(itemCat)) itemCat = 'All';
     const brands = [...new Set(all.map((i) => i.brand).filter(Boolean))].sort();
     const order = (c) => { const k = ITEM_CAT_ORDER.indexOf(c); return k < 0 ? 99 : k; };
@@ -1649,18 +1712,23 @@
     const count = (c) => all.filter((i) => i.category === c && (itemBrand === 'All' || i.brand === itemBrand)).length;
     const canW = GT.can('write', 'items');
     const chips = `<div class="seg item-cats">${['All'].concat(cats).map((c) => `<button data-icat="${esc(c)}" class="${itemCat === c ? 'on' : ''}">${esc(c)} <span class="tnum">${c === 'All' ? all.filter((i) => itemBrand === 'All' || i.brand === itemBrand).length : count(c)}</span></button>`).join('')}</div>`;
-    const groupSeg = groups.length > 1 ? `<div class="seg item-groups">${['All'].concat(groups).map((g) => `<button data-igroup="${esc(g)}" class="${itemGrp === g ? 'on' : ''}">${g === 'All' ? 'All groups' : esc(g)}</button>`).join('')}</div>` : '';
+    const groupCount = (g) => (g === 'All' ? every : every.filter((i) => itemGroup(i) === g)).length;
+    const groupSeg = `<div class="seg item-groups">${['All'].concat(groups).map((g) => `<button data-igroup="${esc(g)}" class="${itemGrp === g ? 'on' : ''}">${g === 'All' ? 'All groups' : esc(g)} <span class="tnum">${groupCount(g)}</span></button>`).join('')}</div>`;
+    const emptyNote = itemGrp !== 'All' && !all.length ? `<p class="page-sub items-empty-note">No products in ${esc(itemGrp)} yet.${itemGrp === GT_BOARDS.CATEGORY ? ' Board colours appear here as soon as they are added.' : canW ? ' Press NEW ITEM to add the first one; it is filed under this group.' : ''}</p>` : '';
     const brandSeg = brands.length > 1 ? `<div class="seg item-brands">${['All'].concat(brands).map((b) => `<button data-ibrand="${esc(b)}" class="${itemBrand === b ? 'on' : ''}">${b === 'All' ? 'All brands' : esc(b)}</button>`).join('')}</div>` : '';
     tablePage({ key: 'it', title: 'Items', col: 'items', rows, addLabel: 'NEW ITEM',
       tabs: canW ? '<button class="ghost import-btn" data-act="import-items">Import spreadsheet</button>' : '',
       extraTop: subhead('Product variants by group, brand, colour, size and gauge. Base units, purchase packs and selling prices are set per variant. Availability includes only stock explicitly linked to that variant, across warehouses.')
         + kpiRow([['Items', num(all.length), `${all.filter((i) => i.active === false).length} discontinued`, true], ['Categories', cats.length], ['No colour yet', num(all.filter((i) => !GT_COLOURS.split(i).colour).length), 'open an item to pick one'], ['Showing', num(rows.length), itemCat === 'All' ? 'all categories' : itemCat]])
-        + groupSeg + chips + brandSeg,
-      columns: [{ label: 'Code', get: (r) => r.code }, { label: 'Name', get: (r) => r.name || '—' }, { label: 'Colour', html: true, get: colourCell }, { label: 'Size / type', get: (r) => GT_COLOURS.split(r).size || '—' }, { label: 'Category', get: (r) => r.category || '—' }, ...(groups.length > 1 && itemGrp === 'All' ? [{ label: 'Group', get: (r) => itemGroup(r) }] : []), { label: 'Brand', get: (r) => r.brand || '—' },
+        + groupSeg + chips + brandSeg + emptyNote,
+      columns: [{ label: 'Code', get: (r) => r.code }, { label: 'Name', get: (r) => r.name || '—' }, { label: 'Colour', html: true, get: colourCell }, { label: 'Size / type', get: (r) => GT_COLOURS.split(r).size || '—' }, { label: 'Category', get: (r) => r.category || '—' }, { label: 'Group', get: itemGroup }, { label: 'Brand', get: (r) => r.brand || '—' },
         ...(itemGrp === 'All' || itemGrp === ITEM_GROUP_DEFAULT ? [{ label: 'Gauge (mm)', r: true, get: (r) => dec(r.gauge, 2) }] : []),
+        {label:'Barcode',get:r=>r.barcode||''},
+        {label:'Purchase pack',get:r=>r.purchaseUnit||''},{label:'Pack size',r:true,get:r=>r.packSize??''},{label:'Reorder level',r:true,get:r=>r.reorderLevel??''},
+        ...(GT.can('read','stock')||GT.can('write','items')?[{label:'Purchase cost',r:true,get:r=>r.purchaseCost??''}]:[]),
         { label: 'Unit', get: r => r.unit || 'pc' }, { label: 'Selling price', r: true, get: r => r.price == null ? '-' : money(r.price) },
-        ...(GT.can('read', 'stock') ? [{ label: 'Available', get: r => { const b = GT_INVENTORY.itemBalance(r, db.all('stock')); return b.incompatible ? 'Check stock units' : b.linked ? `${num(b.available)} ${r.unit || 'pc'}` : 'Not linked'; } },
-          { label: 'Replenishment', get: r => { const b = GT_INVENTORY.itemBalance(r, db.all('stock')); return !b.linked || b.incompatible ? 'Link / check stock' : b.low ? 'Reorder' : 'In stock'; } }] : []),
+        ...(GT.can('read', 'stock') ? [{ label: 'Available', get: r => { if (r.board) return `${num(GT_INVENTORY.balance(r.board).available)} sheet`; const b = GT_INVENTORY.itemBalance(r, db.all('stock')); return b.incompatible ? 'Check stock units' : b.linked ? `${num(b.available)} ${r.unit || 'pc'}` : 'Not linked'; } },
+          { label: 'Replenishment', get: r => { if (r.board) return GT_INVENTORY.balance(r.board).available > 0 ? 'In stock' : 'Out of stock'; const b = GT_INVENTORY.itemBalance(r, db.all('stock')); return !b.linked || b.incompatible ? 'Link / check stock' : b.low ? 'Reorder' : 'In stock'; } }] : []),
         { label: 'Status', html: true, get: (r) => (r.active === false ? chip('Draft', 'Discontinued') : chip('Paid', 'Active')) }] });
   };
 
@@ -1726,16 +1794,30 @@
     const head = rows[h].map(norm);
     const col = (...res) => head.findIndex((x) => res.some((re) => re.test(x)));
     const C = { code: col(/^(code|itemcode|sku)$/), brand: col(/^brand/), gauge: col(/^(gauge|guage|thickness)/), name: col(/^(name|description|itemname)/),
-      length: col(/^length/), weight: col(/^(wt|weight)/), pcsPerTon: col(/pc.*ton|pcs.*ton|perton/), category: col(/^categ/), price: col(/^(price|unitprice|rate)/), unit: col(/^unit$/) };
+      length: col(/^length/), weight: col(/^(wt|weight)/), pcsPerTon: col(/pc.*ton|pcs.*ton|perton/), category: col(/^(category|subcategory)$/), price: col(/^(sellingprice|price|unitprice|rate)/), unit: col(/^unit$/),
+      group:col(/^(group|categorygroup)$/), colour:col(/^colou?r$/), size:col(/^size/), barcode:col(/^barcode/), purchaseCost:col(/^purchasecost/),
+      purchaseUnit:col(/^purchase(unit|pack)/), packSize:col(/^packsize/), reorderLevel:col(/^reorderlevel/),status:col(/^status$/) };
     const val = (r, k) => (C[k] >= 0 ? String(r[C[k]] ?? '').replace(/\s+/g, ' ').trim() : '');
     const nv = (r, k) => { const s = val(r, k); if (!s || s === '-') return null; const n = Number(s.replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
     const out = [];
     for (let i = h + 1; i < rows.length; i++) {
       const r = rows[i]; const code = val(r, 'code'); if (!code) continue;
       const name = val(r, 'name');
-      const it = { code, brand: val(r, 'brand'), gauge: nv(r, 'gauge'), name, length: nv(r, 'length'), weight: nv(r, 'weight'),
-        pcsPerTon: nv(r, 'pcsPerTon') === null ? null : Math.round(nv(r, 'pcsPerTon')), category: val(r, 'category') || categorizeItem(name),
-        unit: val(r, 'unit') || 'pc', active: true };
+      if(!name)throw new Error('Missing name on row '+(i+1));
+      const requested=val(r,'group') || (itemGrp!=='All'?itemGrp:ITEM_GROUP_DEFAULT);
+      const group=STOCK_CATEGORIES.find(([,g])=>norm(g)===norm(requested))?.[1];
+      if(!group)throw new Error('Unknown product group on row '+(i+1));
+      for(const key of ['price','purchaseCost','packSize','reorderLevel','gauge','weight','length','pcsPerTon']){
+        if(val(r,key) && val(r,key)!=='-' && (nv(r,key)==null || nv(r,key)<0))throw new Error('Invalid '+key+' on row '+(i+1));
+      }
+      const it = { code, brand: val(r, 'brand')==='-'?'':val(r,'brand'), gauge: nv(r, 'gauge'), name, length: nv(r, 'length'), weight: nv(r, 'weight'),
+        pcsPerTon: nv(r, 'pcsPerTon') === null ? null : Math.round(nv(r, 'pcsPerTon')), group, category: val(r, 'category') || (group===ITEM_GROUP_DEFAULT?categorizeItem(name):'General'),
+        colour:val(r,'colour')==='-'?'':val(r,'colour'),size:val(r,'size')==='-'?'':val(r,'size'),barcode:val(r,'barcode')==='-'?'':val(r,'barcode'),
+        purchaseCost:nv(r,'purchaseCost'),purchaseUnit:val(r,'purchaseUnit'),packSize:nv(r,'packSize'),reorderLevel:nv(r,'reorderLevel'),
+        unit: val(r, 'unit').toLowerCase() || 'pc', active: val(r,'status').toLowerCase()!=='discontinued' };
+      if(!GT_SALES.units.includes(it.unit))throw new Error('Unknown stock unit on row '+(i+1));
+      if(it.purchaseUnit==='-')it.purchaseUnit='';
+      if(Boolean(it.purchaseUnit)!==Boolean(it.packSize)||it.packSize===0)throw new Error('Check pack name and size on row '+(i+1));
       const price = nv(r, 'price'); if (price !== null) it.price = price;
       Object.keys(it).forEach((k) => it[k] === null && delete it[k]);
       out.push(it);
@@ -1744,7 +1826,7 @@
   }
   function importItemsModal() {
     const m = modal('Import items from a spreadsheet', `
-      <p class="page-sub" style="margin:0 0 14px">Upload an .xlsx or .csv file with a header row. Columns used: Code, Name, Brand, Gauge, Length, Weight per piece, Pieces per ton, and optionally Category, Price and Unit. Items already in the catalogue are skipped.</p>
+      <p class="page-sub" style="margin:0 0 14px">Upload an .xlsx or .csv file with a header row. Columns used: Code, Name, Group, Category, Brand, Colour, Size, Gauge, Length, Weight, Pieces per ton, Unit, Barcode, Selling price, Purchase cost, Purchase pack, Pack size and Reorder level. Without Group, the current group is used, defaulting to Aluminium materials. Existing variants are skipped.</p>
       <label class="fld">Spreadsheet<input type="file" accept=".xlsx,.csv" data-ifile></label>
       <div data-ipreview></div>
       <div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button><button type="button" class="pill-btn solid" data-igo disabled>Import</button></div>`);
@@ -1757,6 +1839,8 @@
         const items = rowsToItems(await readSheetRows(f));
         const have = new Set(db.all('items').map(itemKey)), seen = new Set();
         fresh = items.filter((i) => { const k = itemKey(i); if (have.has(k) || seen.has(k)) return false; seen.add(k); return true; });
+        const barcodes = new Set(db.all('items').filter(i=>i.barcode).map(i=>i.barcode.trim().toLowerCase()));
+        for(const i of fresh.filter(i=>i.barcode)){const k=i.barcode.toLowerCase();if(barcodes.has(k))throw new Error('Duplicate barcode '+i.barcode);barcodes.add(k);}
         const by = {}; fresh.forEach((i) => { by[i.category] = (by[i.category] || 0) + 1; });
         pv.innerHTML = `<div class="import-sum"><b>${num(fresh.length)}</b> new item${fresh.length === 1 ? '' : 's'} to add · ${num(items.length - fresh.length)} already in the catalogue or repeated</div>
           ${fresh.length ? `<div class="import-cats">${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span>${esc(c)} <b class="tnum">${n}</b></span>`).join('')}</div>` : ''}`;
@@ -1766,7 +1850,7 @@
     $('[data-igo]', m).addEventListener('click', async () => {
       if (!fresh.length) return;
       const n = fresh.length; closeModal();
-      db.insertMany('items', fresh).then(() => toast(`${n} item${n === 1 ? '' : 's'} imported`));
+      db.insertMany('items', fresh); wbCommitted().then(ok => { if(ok) toast(`${n} item${n === 1 ? '' : 's'} imported`); });
       itemCat = 'All'; PAGES.items();
     });
   }
@@ -1813,6 +1897,8 @@
   for (const col of ['packages', 'purchase_receives']) FIELDS[col].splice(2, 0, tradeSelect('stockId', 'Exact stock batch', 'stock', r => `${r.sku || r.item} / ${nm('warehouses', r.warehouseId)} / ${r.batch || 'No batch'}`));
   FIELDS.sales_orders.splice(2, 0, tradeSelect('itemId', 'Catalogue variant', 'items', r => `${r.code} - ${itemTitle(r)}`));
   FIELDS.packages.splice(3, 0, { name: 'dispatchMode', label: 'Dispatch from', type: 'select', options: [['available', 'Available stock'], ['reserved', 'Reserved stock (release allocation on dispatch)']] });
+  FIELDS.purchase_receives.splice(3,0,{name:'orderLineId',label:'Purchase order item',type:'select',options:[['','Select order item']]});
+  FIELDS.returns.splice(2,0,tradeSelect('packageId','Original dispatch','packages',r=>[r.ref,r.item,r.qty,r.unit].join(' ')),{name:'condition',label:'Inspected condition',type:'select',options:[['','Awaiting inspection'],'Saleable','Damaged']});
   FIELDS.packages.splice(4, 0, { name: 'orderLineId', label: 'Sales order item', type: 'select', options: [['', 'Select sales order item']] });
   FIELDS.transfers.splice(2, 0,
     tradeSelect('stockId', 'Source stock batch', 'stock', r => `${r.sku || r.item} / ${nm('warehouses', r.warehouseId)}`),
@@ -1831,6 +1917,7 @@
       d.ref = d.ref.trim();
       if (db.all(col).some((r) => r.ref === d.ref && r.id !== (previous && previous.id))) throw new Error('This reference already exists. Enter a unique reference.');
       if (col === 'documents' && !/^https:\/\//i.test(d.url)) throw new Error('Use a secure https:// document link.');
+      if(col==='packages' && ['Shipped','Delivered'].includes(d.status) && previous?.status!==d.status) throw new Error('Save as Not shipped and use Dispatch stock to update inventory.');
       if (col === 'stock_adjustments' && !d.delta) throw new Error('Enter a non-zero adjustment quantity.');
     };
   }
@@ -1838,7 +1925,7 @@
   const dateColumn = { label: 'Date', get: (r) => fmtD(r.date) };
   const statusColumn = { label: 'Status', html: true, get: (r) => chip(TONE[r.status] || 'Draft', r.status) };
   const qtyColumn = { label: 'Quantity', r: true, get: (r) => `${num(r.qty)} ${r.unit || 'pc'}` };
-  const postingColumn = col => ({ label: 'Stock posting', html: true, get: r => r.inventoryPosted ? chip('Paid', 'Posted') : GT.can('write', col) && GT.can('write', 'stock') ? `<button class="ghost" data-docpost="${col}:${esc(r.id)}">${col === 'packages' ? 'Dispatch stock' : 'Post to stock'}</button>` : 'Unposted' });
+  const postingColumn = col => ({ label: 'Stock posting', html: true, get: r => r.inventoryPosted ? chip('Paid', 'Posted') : GT.can('write', col) && GT.can('write', 'stock') && (col!=='returns'||GT.can('read','packages')) ? `<button class="ghost" data-docpost="${col}:${esc(r.id)}">${col === 'packages' ? 'Dispatch stock' : 'Post to stock'}</button>` : 'Unposted' });
   const tradeIntro = (text, links = []) => `<div class="module-intro"><p>${esc(text)}</p><div>${links.filter(([page]) => canSee(page)).map(([page, label]) => `<a href="#/${page}">${esc(label)} &rarr;</a>`).join('')}</div></div>`;
   PAGES.adjustments = () => tablePage({ key: 'adj', title: 'Inventory adjustments', col: 'stock_adjustments', addLabel: 'New adjustment',
     extraTop: tradeIntro('Record discrepancies, review the exact batch, then Post to stock. Posted corrections are locked and cannot be applied twice. For damage still physically held, use Damage count in Stock & batches instead of reducing on-hand stock.', [['stock', 'Stock & batches']]),
@@ -1851,22 +1938,33 @@
     tablePage({ key: 'so-' + sel[0], title: label ? `${label} sales orders` : 'Sales orders', col: 'sales_orders', rows, addLabel: 'New sales order',
       extraTop: tradeIntro(label ? `Customer orders for ${label.toLowerCase()}. New orders added here are filed under ${label}.` : 'Track customer orders by category: aluminium materials, accessories, boards, wrought iron and electrical items.', [['quotations', 'Quotations'], ['packages', 'Packages'], ['invoices', 'Invoices']]) +
         kpiRow([[label ? 'Orders' : 'All orders', rows.length], ['To fulfil', rows.filter((r) => ['Confirmed', 'Packed'].includes(r.status)).length], ['Open order value', moneyShort(sum(rows.filter((r) => !['Cancelled', 'Completed'].includes(r.status)), GT_SALES.total))]]) + seg,
-      columns: [refColumn, dateColumn, { label: 'Customer', get: (r) => nm('clients', r.clientId, clientLabel) }, ...(label ? [] : [{ label: 'Category', get: orderCategory }]), { label: 'Items', get: r => GT_SALES.lines(r).map(l => l.desc).join(' / ') }, { label: 'Quantities', get: GT_SALES.quantities },
-        { label: 'Order value', r: true, get: (r) => money(GT_SALES.total(r)) }, statusColumn] });
+      columns: [refColumn, dateColumn, { label: 'Customer', get: (r) => nm('clients', r.clientId, clientLabel) }, ...(GT.can('read','packages')?[stockActionColumn(false)]:[]), ...(label ? [] : [{ label: 'Category', get: orderCategory }]), { label: 'Items', get: r => GT_SALES.lines(r).map(l => l.desc).join(' / ') }, { label: 'Quantities', get: GT_SALES.quantities },
+        { label: 'Order value', r: true, get: (r) => money(GT_SALES.total(r)) }, ...(GT.can('read','packages')?[outstandingColumn(false)]:[]), statusColumn,
+        ...(GT.can('write','invoices')?[{label:'Invoice',html:true,get:r=>{
+          const inv=db.all('invoices').find(i=>i.salesOrderId===r.id);
+          if(inv)return `<a class="link" data-stop href="#/invoices/${esc(inv.id)}">${esc(inv.number)}</a>`;
+          return ['Draft','Cancelled'].includes(r.status)?'-':`<button class="ghost" data-order-invoice="${esc(r.id)}">Create invoice</button>`;
+        }}]:[])] });
   };
 
-  function salesOrderForm(rec = {}) {
-    const writable = GT.can('write', 'sales_orders');
-    const dispatched = !!rec.id && db.all('packages').some(p => p.orderId === rec.id && p.inventoryPosted);
-    const record = { ...DEF.sales_orders(), ...rec };
+  function salesOrderForm(rec = {}, purchase = false) {
+    const collection = purchase ? 'procurement' : 'sales_orders';
+    const writable = GT.can('write', collection);
+    const dispatched = !!rec.id && (purchase ? db.all('purchase_receives').some(r => r.purchaseId === rec.id && r.inventoryPosted) : db.all('packages').some(p => p.orderId === rec.id && (p.inventoryPosted || ['Shipped','Delivered'].includes(p.status))));
+    const record = { ...(purchase ? {ref:nextRef('procurement','PO-'),date:today(),status:'Sourcing'} : DEF.sales_orders()), ...rec };
     if (!record.category && rec.id) { const c = orderCategory(rec); if (c !== 'Uncategorised') record.category = c; }
-    const headers = [tradeRef, tradeDate, tradeSelect('clientId', 'Customer', 'clients', clientLabel, true), tradeStatus(['Draft', 'Confirmed', 'Packed', 'Shipped', 'Completed', 'Cancelled']), { name: 'category', label: 'Category', type: 'select', required: true, options: [['', 'Choose a category'], ...STOCK_CATEGORIES.map(([, l]) => l)] }, { name: 'expected', label: 'Expected dispatch', type: 'date' }, tradeNotes];
-    const m = modal(rec.id ? 'Sales order' : 'New sales order', `<form class="sales-order-form" novalidate><fieldset ${writable ? '' : 'disabled'}><div class="sale-header-fields">${headers.map(f => field(f, record[f.name])).join('')}</div><p class="page-sub">Choose one customer, add all their items below, then save the complete sale once. Saving an order does not dispatch stock.</p><div data-sale-lines></div><button type="button" class="ghost" data-sale-add>Add another item</button></fieldset><div class="sale-total"><span>Order total</span><b data-sale-total class="tnum"></b></div><p class="auth-err" data-sale-error role="alert"></p><div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button>${writable ? '<button type="submit" class="pill-btn solid">Save sale</button>' : ''}</div></form>`, { wide: true });
+    const headers = purchase ? [tradeRef,tradeDate,tradeSelect('vendorId','Supplier','vendors',v=>v.name,true),tradeStatus(['Sourcing','Ordered','In transit','Delivered','Cancelled']),{name:'category',label:'Primary category',type:'select',required:true,options:[['','Choose a category'],...STOCK_CATEGORIES.map(([,l])=>l)]},tradeSelect('clientId','Customer (optional)','clients',clientLabel),tradeNotes] : [tradeRef, tradeDate, tradeSelect('clientId', 'Customer', 'clients', clientLabel, true), tradeStatus(['Draft', 'Confirmed', 'Packed', 'Shipped', 'Completed', 'Cancelled']), { name: 'category', label: 'Category', type: 'select', required: true, options: [['', 'Choose a category'], ...STOCK_CATEGORIES.map(([, l]) => l)] }, { name: 'expected', label: 'Expected dispatch', type: 'date' }, tradeNotes];
+    const m = modal(purchase ? (rec.id ? 'Purchase order' : 'New purchase order') : rec.id ? 'Sales order' : 'New sales order', `<form class="sales-order-form" novalidate><fieldset ${writable ? '' : 'disabled'}><div class="sale-header-fields">${headers.map(f => field(f, record[f.name])).join('')}</div><p class="page-sub">${purchase ? 'Use the stock unit and cost for each item. Saving does not change stock: when the goods arrive, press Post to stock.' : 'Add all items for one customer. Saving does not change stock: when the goods leave, press Dispatch stock.'}</p><div data-sale-lines></div><button type="button" class="ghost" data-sale-add>Add another item</button></fieldset><div class="sale-total"><span>Order total</span><b data-sale-total class="tnum"></b></div><p class="auth-err" data-sale-error role="alert"></p><div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button>${writable ? '<button type="submit" class="pill-btn solid">Save sale</button>' : ''}</div></form>`, { wide: true });
     const form = $('form', m), container = $('[data-sale-lines]', m), error = $('[data-sale-error]', m);
+    if (purchase && writable) $('[type=submit]',m).textContent='Save purchase order';
+    if (rec.id && canPostStock(purchase) && GT.can('read', purchase ? 'purchase_receives' : 'packages') && ['ready', 'notyet'].includes(orderStockState(rec, purchase).kind)) {
+      $('.modal-foot', m).insertAdjacentHTML('afterbegin', stockActionButton(rec, purchase, ' left'));
+      $('[data-orderstock]', m).addEventListener('click', () => orderStockModal(purchase, rec.id));
+    }
     const catalogue = db.all('items');
     // catalogue items offered in each line: the chosen category's items (plus an item already on the line)
     const lineOptions = (current) => { const cat = form.elements.category.value;
-      return [['', 'Custom item / description'], ...catalogue.filter(i => i.id === current || (i.active !== false && (!cat || itemGroup(i) === cat))).map(i => [i.id, `${i.code} - ${itemTitle(i)}`])]; };
+      return [['', 'Custom item / description'], ...catalogue.filter(i => i.id === current || (i.active !== false)).sort((a,b)=>Number(itemGroup(b)===cat)-Number(itemGroup(a)===cat)).map(i => [i.id, `${i.code} - ${itemTitle(i)} / ${itemGroup(i)}`])]; };
     const read = () => [...container.children].map(row => ({ id: row.dataset.lineId, itemId: $('[name=lineItemId]', row).value, desc: $('[name=lineDesc]', row).value, qty: Number($('[name=lineQty]', row).value), unit: $('[name=lineUnit]', row).value, rate: Number($('[name=lineRate]', row).value) }));
     const update = () => {
       const lines = read();
@@ -1875,7 +1973,7 @@
     };
     function append(line = {}) {
       const row = document.createElement('fieldset'); row.className = 'sale-item'; row.dataset.lineId = line.id || GT.uid('li'); row.disabled = dispatched;
-      row.innerHTML = `<div class="sale-item-title"><b data-line-number></b><button type="button" class="ghost danger" data-line-remove>Remove item</button></div>${field({ name: 'lineItemId', label: 'Catalogue item', type: 'select', options: lineOptions(line.itemId) }, line.itemId)}${field({ name: 'lineDesc', label: 'Description', required: true }, line.desc)}<div class="sale-line-fields">${field({ name: 'lineQty', label: 'Quantity', type: 'number', min: 0.000001, step: 'any', required: true }, line.qty ?? 1)}${field({ name: 'lineUnit', label: 'Unit', type: 'select', options: GT_SALES.units }, line.unit || 'pc')}${field({ name: 'lineRate', label: 'Unit price', type: 'number', min: 0, step: 'any', required: true }, line.rate ?? 0)}</div><div class="sale-line-amount">Line total <b data-line-amount class="tnum"></b></div>`;
+      row.innerHTML = `<div class="sale-item-title"><b data-line-number></b><button type="button" class="ghost danger" data-line-remove>Remove item</button></div>${field({ name: 'lineItemId', label: 'Catalogue item', type: 'select', options: lineOptions(line.itemId) }, line.itemId)}${field({ name: 'lineDesc', label: 'Description', required: true }, line.desc)}<div class="sale-line-fields">${field({ name: 'lineQty', label: 'Quantity', type: 'number', min: 0.000001, step: 'any', required: true }, line.qty ?? 1)}${field({ name: 'lineUnit', label: 'Unit', type: 'select', options: GT_SALES.units }, line.unit || 'pc')}${field({ name: 'lineRate', label: purchase ? 'Unit cost' : 'Unit price', type: 'number', min: 0, step: 'any', required: true }, line.rate ?? 0)}</div><div class="sale-line-amount">Line total <b data-line-amount class="tnum"></b></div>`;
       container.append(row);
       $('[name=lineItemId]', row).addEventListener('change', e => {
         const item = catalogue.find(i => i.id === e.target.value); if (!item) return;
@@ -1883,7 +1981,7 @@
         const catSel = form.elements.category;
         if (!catSel.value) { catSel.value = itemGroup(item); catSel.dispatchEvent(new Event('change', { bubbles: true })); }
         $('[name=lineDesc]', row).value = `${item.code} - ${itemTitle(item)}`;
-        $('[name=lineUnit]', row).value = item.unit || 'pc'; $('[name=lineRate]', row).value = item.price ?? 0;
+        $('[name=lineUnit]', row).value = item.unit || 'pc'; $('[name=lineRate]', row).value = (purchase ? item.purchaseCost : item.price) ?? 0;
         if (window.GTSelect) GTSelect.refresh($('[name=lineUnit]', row)); update();
       });
       $('[data-line-remove]', row).addEventListener('click', () => { row.remove(); update(); });
@@ -1891,6 +1989,7 @@
     }
     const initial = GT_SALES.lines(rec); (initial.length ? initial : [{}]).forEach(append);
     if (writable && !dispatched) customerQuickAdd(m);
+    if (dispatched && purchase) { for (const name of ['ref','date','category','vendorId']) form.elements[name].disabled=true; }
     if (dispatched) { $('[data-sale-add]', m).disabled = true; $('[name=clientId]', m).disabled = true; }
     $('[data-sale-add]', m).addEventListener('click', () => {
       if (container.children.length >= 100) { error.textContent = 'A sale can contain up to 100 items.'; return; }
@@ -1921,17 +2020,125 @@
         }
         const items = GT_SALES.validate(read(), catalogue), data = {};
         headers.forEach(f => { data[f.name] = form.elements[f.name].value; });
-        if (!data.ref.trim()) throw new Error('Enter a sales reference.');
-        if (!db.get('clients', data.clientId)) throw new Error('Select a registered customer.');
-        if (!STOCK_CATEGORIES.some(([, l]) => l === data.category)) throw new Error('Choose the category for this sales order.');
-        HOOK.sales_orders(data, rec.id ? db.get('sales_orders', rec.id) : null);
+        if (!data.ref.trim()) throw new Error('Enter a reference.');
+        if (!purchase && !db.get('clients', data.clientId)) throw new Error('Select a registered customer.');
+        if (!STOCK_CATEGORIES.some(([, l]) => l === data.category)) throw new Error('Choose the category for this order.');
+        data.ref=data.ref.trim();
+        if (db.all(collection).some(x=>x.id!==rec.id && x.ref===data.ref)) throw new Error('Use a unique reference.');
         Object.assign(data, { items, item: items.map(l => l.desc).join(' / '), itemId: items.length === 1 ? items[0].itemId : null, qty: items.length === 1 ? items[0].qty : null, unit: items.length === 1 ? items[0].unit : null, rate: items.length === 1 ? items[0].rate : null });
         if (rec.id && !Array.isArray(rec.items) && items.length === 1 && items[0].id === 'legacy') delete data.items;
         error.textContent = ''; save.disabled = true;
-        if (rec.id) db.update('sales_orders', rec.id, data); else db.insert('sales_orders', data);
-        if (!await wbCommitted()) throw new Error('Sale was not saved. Review the error and try again.');
-        closeModal(); route(); toast('Complete sale saved');
+        if (purchase) data.value=GT_SALES.total(data);
+        if (rec.id) db.update(collection, rec.id, dispatched ? {status:data.status, notes:data.notes} : data); else db.insert(collection, data);
+        if (!await wbCommitted()) throw new Error('Order was not saved. Review the error and try again.');
+        closeModal(); route(); toast(purchase ? 'Purchase order saved' : 'Complete sale saved');
       } catch (err) { error.textContent = err.message; } finally { save.disabled = false; }
+    });
+  }
+  /* ---------- one-step stock posting from an order ----------
+   * Sales order  -> Dispatch stock: makes a package per line and dispatches it (stock goes down)
+   * Purchase order -> Post to stock: makes an accepted receive per line and posts it (stock goes up)
+   * The same database checks as Packages / Purchase receives apply; this only saves the steps. */
+  const canPostStock = (purchase) => GT.can('write', purchase ? 'purchase_receives' : 'packages') && GT.can('write', 'stock') && GT.can('write', purchase ? 'procurement' : 'sales_orders');
+  const STOCK_READY = { sale: ['Confirmed', 'Packed', 'Shipped'], purchase: ['Ordered', 'In transit', 'Delivered'] };
+  function orderStockState(r, purchase) {
+    if (!r || r.status === 'Cancelled') return { kind: 'cancelled', open: [] };
+    const open = remainingLines(r, purchase).filter((l) => l.remaining > 0);
+    if (!open.length) return { kind: 'done', open };
+    return { kind: STOCK_READY[purchase ? 'purchase' : 'sale'].includes(r.status) ? 'ready' : 'notyet', open };
+  }
+  const stockActionLabel = (purchase) => (purchase ? 'Post to stock' : 'Dispatch stock');
+  const stockActionButton = (r, purchase, extra = '') => `<button type="button" class="stock-act${orderStockState(r, purchase).kind === 'ready' ? '' : ' muted'}${extra}" data-orderstock="${purchase ? 'p' : 's'}:${esc(r.id)}">${ic(purchase ? 'stock' : 'deliveries')}${stockActionLabel(purchase)}</button>`;
+  const stockActionColumn = (purchase) => ({ label: 'Stock', html: true, get: (r) => {
+    const st = orderStockState(r, purchase);
+    if (st.kind === 'done') return chip('Paid', purchase ? 'Received' : 'Dispatched');
+    if (st.kind === 'cancelled') return '-';
+    return canPostStock(purchase) ? stockActionButton(r, purchase) : (purchase ? 'Not received' : 'Not dispatched');
+  } });
+  // stock batches a line can use: same base unit and catalogue variant; a sale needs available stock
+  function lineBatches(line, order, purchase) {
+    return db.all('stock').filter((b) => GT_INVENTORY.unit(b) === (line.unit || 'pc') && (!line.itemId || b.itemId === line.itemId)
+      && (purchase ? !(b.vendorId && order.vendorId && b.vendorId !== order.vendorId) : GT_INVENTORY.balance(b).available > 0))
+      .sort((a, b) => GT_INVENTORY.balance(b).available - GT_INVENTORY.balance(a).available);
+  }
+  function orderStockModal(purchase, id) {
+    const col = purchase ? 'procurement' : 'sales_orders', dcol = purchase ? 'purchase_receives' : 'packages';
+    const order = db.get(col, id); if (!order) return;
+    const title = `${stockActionLabel(purchase)}: ${order.ref}`, st = orderStockState(order, purchase);
+    if (!canPostStock(purchase)) return toast(`Your role can't ${purchase ? 'receive' : 'dispatch'} stock. Ask an admin with edit access to ${purchase ? 'purchases' : 'sales'} and stock.`);
+    if (st.kind === 'done') return toast(purchase ? 'Everything on this purchase order is already in stock.' : 'Everything on this sales order is already dispatched.');
+    if (st.kind === 'cancelled') return toast('This order is cancelled.');
+    if (st.kind === 'notyet') {
+      const next = purchase ? 'Ordered' : 'Confirmed';
+      const m = modal(title, `<p class="page-sub" style="margin:0 0 14px">This ${purchase ? 'purchase' : 'sales'} order is still <b>${esc(order.status)}</b>. ${purchase ? 'Goods can only be received against an order that has been placed with the supplier.' : 'Stock can only be dispatched for a confirmed order.'}</p>
+        <div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button><button type="button" class="pill-btn solid" data-mark>Mark as ${next} and continue</button></div>`);
+      $('[data-mark]', m).addEventListener('click', async (e) => {
+        e.target.disabled = true; db.update(col, id, { status: next });
+        if (!await wbCommitted()) { e.target.disabled = false; return toast('The order could not be updated. Refresh and try again.'); }
+        route(); orderStockModal(purchase, id);
+      });
+      return;
+    }
+    const whName = (b) => nm('warehouses', b.warehouseId);
+    const batchText = (b) => { const bal = GT_INVENTORY.balance(b), u = GT_INVENTORY.unit(b);
+      return `${b.sku || b.item || 'Stock'} / ${whName(b)} / batch ${b.batch || '-'} / ${purchase ? num(bal.qty) + ' ' + u + ' on hand' : num(bal.available) + ' ' + u + ' available'}`; };
+    const lines = st.open.map((l) => ({ ...l, batches: lineBatches(l, order, purchase) }));
+    const rows = lines.map((l, i) => `<fieldset class="sale-item stock-line" data-k="${i}">
+        <div class="sale-item-title"><b>${esc(l.desc)}</b><span class="stock-line-due tnum">${purchase ? 'To receive' : 'To dispatch'}: ${num(l.remaining)} ${esc(l.unit || 'pc')}</span></div>
+        ${l.batches.length ? `<div class="sale-line-fields stock-line-fields">
+          ${field({ name: 'stockId', label: purchase ? 'Receive into stock batch' : 'Take from stock batch', type: 'select', options: [['', 'Choose a stock batch'], ...l.batches.map((b) => [b.id, batchText(b)])] }, l.batches.length === 1 ? l.batches[0].id : '')}
+          ${field({ name: 'qty', label: `Quantity (${l.unit || 'pc'})`, type: 'number', min: 0, step: 'any' }, l.batches.length === 1 ? Math.min(l.remaining, purchase ? l.remaining : GT_INVENTORY.balance(l.batches[0]).available) : l.remaining)}</div>`
+        : `<p class="stock-line-none">${purchase ? `No stock batch for this item in ${esc(l.unit || 'pc')} yet. Add one in Inventory &rarr; Stock &amp; batches, then come back.` : 'No stock batch has this item available. Receive stock first, or check Inventory &rarr; Stock &amp; batches.'} This line is skipped.</p>`}
+      </fieldset>`).join('');
+    const m = modal(title, `<form class="stock-post-form" novalidate>
+        <p class="page-sub" style="margin:0 0 12px">${purchase ? `Choose where each item goes and how much arrived. Stock <b>goes up</b> as soon as you post. Supplier: <b>${esc(nm('vendors', order.vendorId) || '-')}</b>.` : `Choose which batch each item leaves from. Stock <b>goes down</b> as soon as you dispatch. Customer: <b>${esc(nm('clients', order.clientId, clientLabel))}</b>.`} Set a quantity to 0 to leave that item for later.</p>
+        ${rows}
+        ${purchase ? '<label class="stock-check"><input type="checkbox" name="inspected"> The goods were counted and inspected, and are accepted</label>' : ''}
+        <p class="auth-err" data-err role="alert"></p>
+        <div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button><button type="submit" class="pill-btn solid">${stockActionLabel(purchase)}</button></div></form>`, { wide: true });
+    const form = $('form', m), err = $('[data-err]', m);
+    // choosing a batch suggests the most that can be taken from it
+    m.querySelectorAll('.stock-line').forEach((fs) => {
+      const l = lines[fs.dataset.k], sel = $('[name=stockId]', fs); if (!sel) return;
+      sel.addEventListener('change', () => { const b = db.get('stock', sel.value); if (b) $('[name=qty]', fs).value = purchase ? l.remaining : Math.min(l.remaining, GT_INVENTORY.balance(b).available); });
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.textContent = '';
+      const btn = $('[type=submit]', m); if (btn.disabled) return;
+      const picks = [];
+      for (const fs of m.querySelectorAll('.stock-line')) {
+        const l = lines[fs.dataset.k], sel = $('[name=stockId]', fs); if (!sel) continue;
+        const qty = Number($('[name=qty]', fs).value) || 0; if (qty <= 0) continue;
+        const b = db.get('stock', sel.value);
+        if (!b) { err.textContent = `Choose a stock batch for ${l.desc}.`; return; }
+        if (qty > l.remaining) { err.textContent = `${l.desc}: only ${num(l.remaining)} ${l.unit} ${purchase ? 'is still to be received' : 'is still to be dispatched'} on this order.`; return; }
+        if (!purchase && qty > GT_INVENTORY.balance(b).available) { err.textContent = `${l.desc}: that batch has only ${num(GT_INVENTORY.balance(b).available)} ${l.unit} available.`; return; }
+        picks.push({ l, b, qty });
+      }
+      if (!picks.length) { err.textContent = 'Enter a quantity for at least one item.'; return; }
+      if (purchase && !form.elements.inspected.checked) { err.textContent = 'Tick the box to confirm the goods were inspected and accepted.'; return; }
+      btn.disabled = true; btn.textContent = purchase ? 'Posting...' : 'Dispatching...';
+      let done = 0;
+      try {
+        for (const { l, b, qty } of picks) {
+          const doc = { ref: nextRef(dcol, purchase ? 'GRN-' : 'PKG-'), date: today(), status: purchase ? 'Accepted' : 'Not shipped',
+            [purchase ? 'purchaseId' : 'orderId']: id, orderLineId: l.id, stockId: b.id, warehouseId: b.warehouseId, item: l.desc, qty, unit: GT_INVENTORY.unit(b),
+            batch: b.batch || '', ...(purchase ? {} : { dispatchMode: 'available' }), notes: `Created with ${stockActionLabel(purchase)} on ${order.ref}` };
+          HOOK[dcol](doc, null); db.insert(dcol, doc);
+          if (!await wbCommitted()) throw new Error(`${l.desc}: the ${purchase ? 'receive' : 'package'} could not be saved.`);
+          try { await GT.inventory.postDocument(dcol, doc.id); }
+          catch (x) { throw new Error(`${l.desc}: ${x.message} ${doc.ref} was saved but not posted; open it in ${purchase ? 'Purchase receives' : 'Packages'} to fix and post it.`); }
+          done++;
+        }
+        // all lines out (or in): move the order on, so the lists show it as finished
+        const after = db.get(col, id), finalStatus = purchase ? 'Delivered' : 'Shipped';
+        if (after && orderStockState(after, purchase).kind === 'done' && STOCK_READY[purchase ? 'purchase' : 'sale'].includes(after.status) && after.status !== finalStatus) { db.update(col, id, { status: finalStatus }); await wbCommitted(); }
+        closeModal(); route();
+        toast(purchase ? `Posted to stock: ${done} item${done === 1 ? '' : 's'} received` : `Stock dispatched: ${done} item${done === 1 ? '' : 's'}`);
+      } catch (x) {
+        route(); err.textContent = (done ? `${done} of ${picks.length} item(s) were ${purchase ? 'posted' : 'dispatched'}. ` : '') + x.message;
+        btn.textContent = stockActionLabel(purchase); btn.disabled = done > 0;
+      }
     });
   }
   PAGES.packages = () => {
@@ -1944,7 +2151,7 @@
   };
   PAGES.receipts = () => tablePage({ key: 'grn', title: 'Purchase receives', col: 'purchase_receives', addLabel: 'New purchase receive',
     extraTop: tradeIntro('Inspect goods, select the exact stock batch and warehouse, then accept and Post to stock. Each receipt adds quantity once. Check historical receipts have not already been entered manually before posting.', [['procurement', 'Purchase orders'], ['stock', 'Stock & batches']]),
-    columns: [refColumn, dateColumn, { label: 'Purchase order', get: (r) => nm('procurement', r.purchaseId, 'ref') }, { label: 'Warehouse', get: (r) => nm('warehouses', r.warehouseId) }, { label: 'Item', get: (r) => r.item }, qtyColumn, statusColumn, postingColumn('purchase_receives')] });
+    columns: [refColumn, dateColumn, { label: 'Purchase order', get: (r) => nm('procurement', r.purchaseId, 'ref') }, { label: 'Warehouse', get: (r) => nm('warehouses', r.warehouseId) }, { label: 'Item', get: (r) => r.item }, qtyColumn, {label:'Received cost',r:true,get:r=>r.receivedValue==null?'-':money(r.receivedValue)}, statusColumn, postingColumn('purchase_receives')] });
   PAGES.bills = () => {
     const rows = db.all('bills'), unpaid = rows.filter((r) => r.status === 'Unpaid');
     tablePage({ key: 'bill', title: 'Bills', col: 'bills', addLabel: 'New bill',
@@ -1969,7 +2176,7 @@
       const boards = db.all('stock').filter((r) => GT_BOARDS.isBoard(r) && !GT_BOARDS.isLegacy(r)), link = canSee('stock');
       const card = (type, cat, name) => { const brands = GT_BOARDS.BRANDS.filter((x) => (type === 'Partition' ? x.partition : x.cladding).includes(cat));
         const n = boards.filter((r) => r.boardType === type && r.boardCategory === cat).length;
-        return { name, count: `${n} colour${n === 1 ? '' : 's'} in stock`, small: brands.map((x) => x.name).join(' / '), attr: link ? `data-boardcat="${esc(type + '|' + cat + '|' + brands[0].key)}"` : 'disabled' }; };
+        return { name, count: `${n} colour${n === 1 ? '' : 's'}`, small: brands.map((x) => x.name).join(' / '), attr: link && canSee('items') ? `data-category="${esc(boardCatName(type, cat))}" data-group="${esc(group)}"` : 'disabled' }; };
       const cladding = [...new Set(GT_BOARDS.BRANDS.flatMap((x) => x.cladding))];
       out.unshift(...cladding.map((c) => card('Cladding', c, `Cladding: ${c}`)), card('Partition', 'Normal colours', 'Partition: Normal colours'));
     }
@@ -2142,6 +2349,7 @@
       <div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button><button class="pill-btn solid" type="submit" data-wbsave>${editing ? 'Save changes' : 'Add stock'}</button></div>
     </form>`);
     const f = $('form', m), el = (n) => f.elements[n];
+    if(editing) lockBalance(m);
     el('finish').value = rec.finish || ''; el('qty').value = rec.qty ?? '';
     function sync() {
       const b = WB.brand(el('brand').value) || WB.BRANDS[0];
@@ -2246,6 +2454,19 @@
 
   function moduleClick(e) {
     if (e.target.closest('[data-new-customer]')) { clientForm({}); return true; }
+    const filter=e.target.closest('[data-inv-filter]');
+    if(filter){inventoryFilter=filter.dataset.invFilter;PAGES.stock();return true;}
+    const invoiceButton=e.target.closest('[data-order-invoice]');
+    if(invoiceButton && GT.can('write','invoices')){
+      const order=db.get('sales_orders',invoiceButton.dataset.orderInvoice);
+      if(!order || !db.get('clients',order.clientId)){toast('Check the customer on this sale first.');return true;}
+      const doc={...blankDoc('invoices'),status:'Draft',salesOrderId:order.id,clientId:order.clientId,
+        items:GT_SALES.lines(order).map(l=>({...l,desc:l.desc+' ('+l.unit+')'}))};
+      ED={kind:'invoices',doc,dirty:true,saved:false,url:'#/invoices/new'};
+      location.hash=ED.url;return true;
+    }
+    const orderStock = e.target.closest('[data-orderstock]');
+    if (orderStock) { const [k, id] = orderStock.dataset.orderstock.split(':'); orderStockModal(k === 'p', id); return true; }
     const docPost = e.target.closest('[data-docpost]');
     if (docPost) {
       const [col, id] = docPost.dataset.docpost.split(':'), rec = db.get(col, id);
@@ -2281,10 +2502,10 @@
   }
   function inventoryModal() {
     if (!GT.can('write', 'stock')) return;
-    const rows = db.all('stock');
+    const rows = stockCategoryRows(stockCategoryKey()).filter(r=>['aluminium-materials',GT_BOARDS.PAGE_KEY].includes(stockCategoryKey()) || !siteFilter || (r.warehouseId||'none')===siteFilter);
     if (!rows.length) { toast('Create a stock batch first, with its warehouse and base unit.'); return; }
     const fields = [
-      { name: 'stock', label: 'Stock variant / warehouse / batch', type: 'select', required: true, options: rows.map(r => [r.id, `${r.sku || ''} ${r.item} / ${nm('warehouses', r.warehouseId)} / ${r.batch || 'No batch'}`]) },
+      { name: 'stock', label: 'Stock variant / warehouse / batch', type: 'select', required: true, options: [['','Select a batch'], ...rows.map(r => [r.id, `${r.sku || ''} ${r.item} / ${nm('warehouses', r.warehouseId)} / ${r.batch || 'No batch'} / ${GT_INVENTORY.unit(r)}`])] },
       { name: 'kind', label: 'Operation', type: 'select', options: ['Receipt', 'Dispatch', 'Reserve', 'Release', 'Dispatch reserved', 'Count', 'Damage count'] },
       { name: 'quantity', label: 'Quantity (Count = total physically counted; Damage count = total damaged)', type: 'number', min: 0, step: 'any', required: true },
       { name: 'pack', label: 'Quantity entered as', type: 'select', options: [['base', 'Stock base units'], ['pack', 'Purchase packs (configured on the linked item)']] },
@@ -2295,6 +2516,7 @@
     const form = $('form', m), result = $('[data-result]', m), button = $('[type=submit]', m);
     let request = null, posted = false;
     const refresh = () => {
+      if(!form.elements.stock.value){$('[data-balance]',m).textContent='Select the exact batch to view its balance.';return;}
       const row = rows.find(r => r.id === form.elements.stock.value), b = GT_INVENTORY.balance(row), item = db.get('items', row.itemId);
       $('[data-balance]', m).textContent = `On hand: ${num(b.qty)} · Reserved: ${num(b.reserved)} · Damaged: ${num(b.damaged)} · Available: ${num(b.available)} ${GT_INVENTORY.unit(row)}${item && item.packSize ? ` · 1 ${item.purchaseUnit || 'pack'} = ${item.packSize} ${item.unit || 'pc'}` : ''}. Receipts change quantity only; review valuation separately. References link your paperwork; posting here does not change its status.`;
     };
@@ -2312,6 +2534,7 @@
           if (!Number.isFinite(q) || q < 0 || (q === 0 && !['Count', 'Damage count'].includes(values.kind))) throw new Error('Enter a valid quantity.');
           if (!values.reference.trim() || !values.reason.trim()) throw new Error('Reference and reason are required.');
           request = { p_id: GT.uid('mv'), p_stock: values.stock, p_kind: values.kind, p_quantity: q, p_reference: values.reference.trim(), p_reason: values.reason.trim() };
+          if(['Count','Damage count'].includes(values.kind)) request.p_previous=row.lastMovement?.id||'';
           form.querySelectorAll('input,select,textarea').forEach(el => { el.disabled = true; });
         }
         button.disabled = true; result.textContent = 'Posting stock transaction…';
@@ -2327,13 +2550,27 @@
     try {
       const rows = await GT.inventory.history();
       if (!m.isConnected) return;
-      const columns = ['Recorded at', 'Operation', 'Item', 'Warehouse', 'Batch', 'Unit', 'Change', 'Before', 'After', 'Reserved', 'Damaged', 'Reference', 'Reason'];
-      const values = rows.map(r => [r.created_at, r.kind, r.snapshot.item || r.stock_id, nm('warehouses', r.snapshot.warehouseId), r.snapshot.batch || '', GT_INVENTORY.unit(r.snapshot), Number(r.quantity), Number(r.before_qty), Number(r.after_qty), Number(r.reserved_qty), Number(r.damaged_qty), r.reference, r.reason]);
-      $('[data-history]', m).outerHTML = `<p>Latest ${rows.length} movements (maximum 500). Existing balances remain unchanged; history starts when the inventory migration is applied.</p><button class="ghost" data-movement-export>Export these movements to Excel</button><div class="table-wrap"><table><thead><tr>${columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${values.map(row => `<tr>${row.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') || '<tr><td>No movements recorded yet.</td></tr>'}</tbody></table></div>`;
-      $('[data-movement-export]', m).onclick = () => GT_EXCEL.download({ title: 'GORPAT stock movements', sheets: [{ name: 'Stock movements', headers: columns, rows: values }] }, `GORPAT-stock-movements-${today()}`);
-    } catch (err) { if (m.isConnected) $('[data-history]', m).textContent = `Could not load movements: ${err.message}. Apply supabase/010_inventory_movements.sql if it has not been installed.`; }
+      const columns = ['Recorded at','Operation','Item','SKU','Warehouse','Batch','Unit','Entered quantity','On-hand change','Before','After','Reserved','Damaged','Reference','Reason','Staff ID'];
+      const values = rows.map(r => [r.created_at, r.kind, r.snapshot.item || r.stock_id, r.snapshot.sku||'', nm('warehouses', r.snapshot.warehouseId), r.snapshot.batch || '', GT_INVENTORY.unit(r.snapshot), r.snapshot.lastMovement?.id===r.id?r.snapshot.lastMovement.quantity:'', Number(r.quantity), Number(r.before_qty), Number(r.after_qty), Number(r.reserved_qty), Number(r.damaged_qty), r.reference, r.reason,r.created_by||'']);
+      $('[data-history]',m).outerHTML=`<div class="toolbar"><label class="search">${ic('search')}<input type="search" placeholder="Item, batch, warehouse or reference" data-history-search></label><button class="ghost" data-movement-export>Export Excel</button></div><div class="fld-row">${field({type:'date',label:'From',name:'from'})}${field({type:'date',label:'To',name:'to'})}</div><p class="page-sub" data-history-count></p><div class="table-wrap"><table><thead><tr>${columns.map(c=>'<th>'+esc(c)+'</th>').join('')}</tr></thead><tbody></tbody></table></div><div class="modal-foot"><button class="ghost" data-prev>Previous</button><button class="ghost" data-next>Next</button></div>`;
+      let page=0, matched=[];
+      const dateFmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Africa/Lagos'});
+      const dates=rows.map(r=>dateFmt.format(new Date(r.created_at)));
+      function draw(){
+        const q=$('[data-history-search]',m).value.trim().toLowerCase(), start=$('[name=from]',m).value,end=$('[name=to]',m).value;
+        matched=values.filter((r,i)=>(!q||r.join(' ').toLowerCase().includes(q))&&(!start||dates[i]>=start)&&(!end||dates[i]<=end));
+        const offset=page*50;
+        $('tbody',m).innerHTML=matched.slice(offset,offset+50).map(row=>'<tr>'+row.map((v,i)=>'<td data-label="'+columns[i]+'">'+esc(v)+'</td>').join('')+'</tr>').join('');
+        $('[data-history-count]',m).textContent=matched.length?`${offset+1}–${Math.min(offset+50,matched.length)} of ${matched.length} movements · date filters use Lagos time`:'No matching movements';
+        $('[data-prev]',m).disabled=!page; $('[data-next]',m).disabled=offset+50>=matched.length;
+        $('[data-movement-export]',m).disabled=!matched.length;
+      }
+      m.oninput=()=>{page=0;draw();}; $('[data-prev]',m).onclick=()=>{page--;draw()}; $('[data-next]',m).onclick=()=>{page++;draw()};draw();
+      $('[data-movement-export]',m).onclick=()=>GT_EXCEL.download({title:'GORPAT stock movements',sheets:[{name:'Stock movements',headers:columns,rows:matched}]},'GORPAT-stock-movements-'+today());
+    } catch (err) { if (m.isConnected) ($('[data-history]', m)||$('[data-history-count]',m)).textContent = `Could not load movements: ${err.message}. Apply supabase/010_inventory_movements.sql if it has not been installed.`; }
   }
   main.addEventListener('change', (e) => {
+    if(e.target.matches('[data-site-filter]')){siteFilter=e.target.value;PAGES.stock();return;}
     if (e.target.matches('[data-stock-category]')) location.hash = '#/stock' + (e.target.value === 'all' ? '' : '/' + e.target.value);
     if (e.target.matches('[data-attdate]') && e.target.value) { attDate = e.target.value; PAGES.attendance(); }
   });
@@ -2395,7 +2632,7 @@
         return formModal('VAT', [{ name: 'taxOn', label: 'Apply VAT', type: 'select', options: [['1', 'Yes'], ['', 'No']] }, { name: 'taxRate', label: 'Rate %', type: 'number', step: 'any', min: 0 }], { taxOn: ED.doc.taxOn ? '1' : '', taxRate: ED.doc.taxRate }, (d) => { ED.doc.taxOn = !!d.taxOn; ED.doc.taxRate = d.taxRate; dirty(); });
       case 'record-pay': return paymentForm({ invoiceId: ED.doc.id }, () => editor(ED.kind, ED.doc.id));
       case 'mark-sent': ED.doc.status = 'Sent'; ED.dirty = true; return saveDoc();
-      case 'duplicate': { const c = clone(ED.doc); delete c.id; delete c.request; delete c.source; c.number = db.nextNumber(ED.kind); c.date = today(); c.status = ED.kind === 'invoices' ? 'Draft' : 'Draft'; ED = null; const rec = db.insert(k, c); toast('Duplicated as ' + rec.number); location.hash = `#/${k}/${rec.id}`; return; }
+      case 'duplicate': { const c = clone(ED.doc); delete c.id; delete c.request; delete c.source; delete c.salesOrderId; c.number = db.nextNumber(ED.kind); c.date = today(); c.status = ED.kind === 'invoices' ? 'Draft' : 'Draft'; ED = null; const rec = db.insert(k, c); toast('Duplicated as ' + rec.number); location.hash = `#/${k}/${rec.id}`; return; }
       case 'convert': {
         if (ED.dirty && !saveDoc()) return;
         const q = ED.doc; const inv = clone(q); delete inv.id; delete inv.request; delete inv.source;

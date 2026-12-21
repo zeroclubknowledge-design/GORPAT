@@ -21,7 +21,7 @@
     const unitCost = price != null && tonsPerPiece ? price * tonsPerPiece : legacyCost;
     const value = tons != null && price != null ? tons * price : legacyCost != null ? qty * legacyCost : qty === 0 ? 0 : null;
     const reorder = number(stock.reorderLevel);
-    return { ...p, qty, tonsPerPiece, pcsPerTon, tons, price, unitCost, value, damaged: Math.max(0, number(stock.damagedQty) || 0), needsReorder: reorder != null && qty <= reorder };
+    return { ...p, qty, tonsPerPiece, pcsPerTon, tons, price, unitCost, value, damaged: Math.max(0, number(stock.damagedQty) || 0), needsReorder: reorder != null && qty - (Number(stock.reservedQty)||0) - (Number(stock.damagedQty)||0) <= reorder };
   }
   function reprice(stock, price, catalogue = []) {
     const m = metrics(stock, catalogue), rate = number(price);

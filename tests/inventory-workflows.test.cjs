@@ -1,0 +1,60 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const I=require('../assets/js/inventory.js');
+test('warehouse totals separate incompatible quantities and never estimate mixed capacity',()=>{
+ const rows=[{warehouseId:'a',qty:3,unit:'kg'},{warehouseId:'a',qty:8,unit:'sheet'}];
+ const site={id:'a',capacity:10,unit:'kg'};
+ assert.deepEqual(I.warehouse(rows,site),{totals:[['kg',3],['sheet',8]],percent:null});
+ assert.equal(I.warehouse(rows.slice(0,1),site).percent,30);
+ assert.equal(I.balance({qty:4,expiry:'2001-01-01'}).available,0);
+});
+test('purchase, receiving, stock review, return and order invoicing screens', {skip:!process.env.GORPAT_UI_URL}, async()=>{
+ const url=new URL(process.env.GORPAT_UI_URL);
+ assert.ok(['localhost','127.0.0.1'].includes(url.hostname)&&url.pathname.endsWith('/_preview.html'));
+ const {chromium}=require(process.env.GORPAT_PLAYWRIGHT||'playwright');
+ const browser=await chromium.launch({executablePath:process.env.GORPAT_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ try{
+ const p=await browser.newPage({viewport:{width:1280,height:940}});
+ p.setDefaultTimeout(6000);
+ const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
+ await p.route('https://**',r=>r.abort());
+ await p.goto(url.href+'#/procurement');
+ const click=sel=>p.locator(sel).first().click();
+ const select=(name,value)=>p.locator('#modal [name='+name+']').first().evaluate((el,v)=>{el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))},value);
+ await p.locator('.head-new').waitFor();
+ await p.evaluate(()=>{
+ const {db}=GT;
+ db.insert('items',{id:'it_sample',name:'Handle',code:'HD',unit:'pc',purchaseCost:25,price:50,group:'Accessories'});
+ db.insert('stock',{id:'st_sample',warehouseId:'wh_site',item:'Handle',itemId:'it_sample',unit:'pc',qty:9,damagedQty:4,category:'Accessories'});
+ db.insert('warehouses',{id:'wh_site',name:'Test site'});
+ db.insert('sales_orders',{id:'so_sample',clientId:db.all('clients')[0].id,status:'Confirmed',ref:'SO-A',items:[{id:'li_a',itemId:'it_sample',desc:'Handle',qty:3,unit:'pc',rate:50}]});
+ });
+ await click('.head-new');
+ await select('vendorId',await p.evaluate(()=>GT.db.all('vendors')[0].id));
+ await select('status','Ordered'); await select('lineItemId','it_sample');
+ await p.fill('[name=lineQty]','4'); await click('[data-sale-add]');
+ await p.locator('[name=lineDesc]').nth(1).fill('Fixings'); await p.locator('[name=lineRate]').nth(1).fill('5');
+ await click('#modal [type=submit]');
+ await p.locator('#modal').waitFor({state:'hidden'});
+ const order=await p.evaluate(()=>GT.db.all('procurement')[0]);
+ assert.equal(order.value,105);assert.equal(order.items.length,2);
+ const go=async key=>{await p.evaluate(k=>location.hash='#/'+k,key);await p.waitForFunction(k=>document.querySelector('[aria-current=page]')?.getAttribute('href')==='#/'+k || document.querySelector('h1')?.textContent===({'stock':'Stock & batches','salesorders':'Sales orders'})[k],key)};
+ await go('receipts');await click('.head-new');await select('purchaseId',order.id);await select('orderLineId',order.items[0].id);
+ await select('stockId','st_sample');assert.equal(await p.inputValue('#modal [name=qty]'),'4');
+ assert.equal(await p.inputValue('#modal [name=warehouseId]'),'wh_site');
+ await click('#modal [data-close]');await go('stock');await click('[data-inv-filter=damaged]');
+ assert.ok((await p.locator('main').innerText()).includes('Handle'));
+ await click('[data-inventory=post]');await select('stock','st_sample');
+ assert.match(await p.locator('[data-balance]').textContent(),/Available: 5/);
+ await click('#modal [data-close]');await click('[data-inventory=history]');await p.locator('[data-history-search]').waitFor();await click('#modal [data-close]');
+ await go('items');await click('[data-act=import-items]');
+ await p.setInputFiles('[data-ifile]',{name:'variants.csv',mimeType:'text/csv',buffer:Buffer.from('Code,Name,Group,Colour,Size,Barcode,Purchase cost,Unit\nHD2,Handle,Accessories,Blue,Small,00021,50,pc\nHD2,Handle,Accessories,White,Small,00022,60,pc')});
+ await click('[data-igo]');
+ const imported=await p.evaluate(()=>GT.db.all('items').filter(i=>i.code==='HD2'));
+ assert.equal(imported.length,2);assert.equal(imported[0].group,'Accessories');assert.equal(imported[0].barcode,'00021');assert.equal(imported[1].purchaseCost,60);
+ await go('returns');await click('.head-new');await p.locator('#modal [name=condition]').waitFor({state:'attached'});await click('#modal [data-close]');
+ await go('salesorders');await click('[data-order-invoice]');await p.locator('[data-act=item]').waitFor();
+ assert.match(await p.locator('main').innerText(),/Handle/);
+ assert.deepEqual(errors,[]);
+ }finally{await browser.close()}
+});

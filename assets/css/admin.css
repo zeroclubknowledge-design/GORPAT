@@ -996,3 +996,18 @@ a.category-card { color: inherit; text-decoration: none; }
 
 /* sales order form: the field that stopped the save */
 .sales-order-form .invalid, .sales-order-form .gs-trigger.invalid { border-color: var(--red, #e5484d) !important; box-shadow: 0 0 0 3px rgba(229, 72, 77, .15); }
+
+/* Dispatch stock / Post to stock: the order's main stock action, easy to spot in the lists */
+.stock-act { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border: 1.5px solid var(--orange); border-radius: 999px; background: var(--orange); color: #fff; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color .15s ease, transform .1s ease; }
+.stock-act svg { width: 15px; height: 15px; flex: none; }
+.stock-act:hover { background: var(--orange-d, #d95a00); border-color: var(--orange-d, #d95a00); }
+.stock-act:active { transform: scale(.97); }
+.stock-act.muted { background: transparent; color: var(--orange-d, #d95a00); }
+.stock-act.muted:hover { background: rgba(255, 107, 0, .08); }
+.modal-foot .stock-act.left { margin-right: auto; }
+.stock-line-due { font-size: 13px; font-weight: 600; color: var(--ink-2, #555); }
+.stock-line-fields { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+.stock-line-none { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.stock-check { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; font-size: 14px; font-weight: 500; }
+.stock-check input { width: 18px; height: 18px; accent-color: var(--orange); }
+@media (max-width: 760px) { .stock-line-fields { grid-template-columns: 1fr; } }
