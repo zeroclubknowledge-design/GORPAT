@@ -625,7 +625,9 @@
       { name: 'amount', label: 'Amount', type: 'number', min: 0, step: 'any', required: true, half: true }, { name: 'date', label: 'Date', type: 'date', half: true }],
   };
   function editRecord(col, id) {
-    if (col === 'items' && String(id).startsWith('board-')) { const b = db.get('stock', String(id).slice(6)); return b && (GT.can('write', 'stock') ? boardForm(b) : toast('Ask an admin with stock access to edit board colours.')); }
+    if (col === 'items' && String(id).startsWith('board-')) { const key = String(id).slice(6), chartRow = key.startsWith('chart-') && allChartRows().find((r) => r.id === key);
+      if (chartRow) return GT.can('write', 'stock') ? boardForm({}, chartRow) : toast('Ask an admin with stock access to add this colour.');
+      const b = db.get('stock', key); return b && (GT.can('write', 'stock') ? boardForm(b) : toast('Ask an admin with stock access to edit board colours.')); }
     if (col === 'procurement' && (!id || db.get(col,id)?.items)) return salesOrderForm(id ? db.get(col,id) : {}, true);
     if (col === 'sales_orders') return salesOrderForm(id ? db.get(col, id) : {});
     if (id && (db.get(col, id) || {}).inventoryPosted) return viewRecord(col, db.get(col, id));
@@ -1706,11 +1708,19 @@
   let itemCat = 'All', itemBrand = 'All', itemGrp = 'All';
   // board products are kept as board stock (one row per brand + type + category + colour), not as
   // catalogue items: shown on the Items page as products of the Cladding / partition boards group
-  const boardCatName = (type, cat) => `${type}: ${cat}`;
+  const boardCatName = (type, cat) => `${type}: ${GT_BOARDS.label(cat)}`;
+  // chart colours (Ella, Tinong) that have no cladding stock row yet: shown with 0 sheets so every colour is visible
+  const chartRows = (brand) => {
+    const stock = db.all('stock').filter((r) => GT_BOARDS.isBoard(r) && !GT_BOARDS.isLegacy(r) && r.brand === brand && r.boardType === 'Cladding');
+    const have = new Set(stock.map((r) => (GT_COLOURS.chartOf(brand, r.finish) || {}).code));
+    return GT_COLOURS.brandChart(brand).filter((o) => !have.has(o.code)).map((o) => ({ id: 'chart-' + o.code, chart: true, brand, boardType: 'Cladding', boardCategory: o.category,
+      finish: o.value, qty: 0, unitCost: GT_BOARDS.categoryPrice(stock, brand, 'Cladding', o.category).price }));
+  };
+  const allChartRows = () => GT_BOARDS.BRANDS.flatMap((b) => chartRows(b.name));
   const BOARD_CAT_NAMES = [...new Set(GT_BOARDS.BRANDS.flatMap((b) => b.cladding))].map((c) => boardCatName('Cladding', c)).concat(boardCatName('Partition', 'Normal colours'));
-  const boardProducts = () => (canSee('stock') ? db.all('stock').filter((r) => GT_BOARDS.isBoard(r) && !GT_BOARDS.isLegacy(r)) : []).map((r) => ({
+  const boardProducts = () => (canSee('stock') ? db.all('stock').filter((r) => GT_BOARDS.isBoard(r) && !GT_BOARDS.isLegacy(r)).concat(allChartRows()) : []).map((r) => ({
     id: 'board-' + r.id, board: r, code: r.sku || '—', name: `${r.brand} ${String(r.boardType || '').toLowerCase()} board`, colour: r.finish || '', size: r.boardType || '',
-    category: boardCatName(r.boardType, r.boardCategory), group: GT_BOARDS.CATEGORY, brand: r.brand, unit: 'sheet', price: r.unitCost, active: true }));
+    category: boardCatName(r.boardType, r.boardCategory), group: GT_BOARDS.CATEGORY, brand: r.brand, unit: 'sheet', price: r.unitCost || null, active: true }));
   PAGES.items = function () {
     const every = db.all('items').concat(boardProducts()), groups = STOCK_CATEGORIES.map(([, label]) => label);
     if (itemGrp !== 'All' && !groups.includes(itemGrp)) itemGrp = 'All';
@@ -2204,12 +2214,12 @@
     const out = names.map((name) => { const rows = items.filter((i) => (i.category || 'Other profiles') === name);
       return { name, count: `${rows.length} item${rows.length === 1 ? '' : 's'}`, small: [...new Set(rows.map((r) => r.brand).filter(Boolean))].join(' / ') || 'Product catalogue', attr: `data-category="${esc(name)}" data-group="${esc(group)}"` }; });
     if (group === GT_BOARDS.CATEGORY) {
-      const boards = db.all('stock').filter((r) => GT_BOARDS.isBoard(r) && !GT_BOARDS.isLegacy(r)), link = canSee('stock');
-      const card = (type, cat, name) => { const brands = GT_BOARDS.BRANDS.filter((x) => (type === 'Partition' ? x.partition : x.cladding).includes(cat));
+      const boards = db.all('stock').filter((r) => GT_BOARDS.isBoard(r) && !GT_BOARDS.isLegacy(r)).concat(allChartRows()), link = canSee('stock');
+      const card = (type, cat, name) => { const brands = GT_BOARDS.BRANDS.filter((x) => GT_BOARDS.shownCategories(x, type, boards).includes(cat));
         const n = boards.filter((r) => r.boardType === type && r.boardCategory === cat).length;
         return { name, count: `${n} colour${n === 1 ? '' : 's'}`, small: brands.map((x) => x.name).join(' / '), attr: link && canSee('items') ? `data-category="${esc(boardCatName(type, cat))}" data-group="${esc(group)}"` : 'disabled' }; };
       const cladding = [...new Set(GT_BOARDS.BRANDS.flatMap((x) => x.cladding))];
-      out.unshift(...cladding.map((c) => card('Cladding', c, `Cladding: ${c}`)), card('Partition', 'Normal colours', 'Partition: Normal colours'));
+      out.unshift(...cladding.map((c) => card('Cladding', c, boardCatName('Cladding', c))), card('Partition', 'Normal colours', 'Partition: Normal colours'));
     }
     return out;
   }
@@ -2262,10 +2272,10 @@
       ${wbNav(sub)}${wbLegacyNotice(canW)}${b ? wbBrandView(b, s, canW) : wbOverview(s, canW)}</div>${canW ? fab(addLabel, 'wb-add') : ''}`;
     if (b) { const inp = $('[data-wbq]', main); if (inp && wbQuery) { inp.focus(); inp.setSelectionRange(999, 999); } }
     const scope = b ? all.filter((r) => r.brand === b.name) : all;
-    const sheetRows = scope.slice().sort(wbSort).map((r) => [r.brand, r.boardType, r.boardCategory, r.finish || '', nm('warehouses', r.warehouseId), Number(r.qty) || 0, GT_INVENTORY.balance(r).reserved, GT_INVENTORY.balance(r).damaged, GT_INVENTORY.balance(r).available, Number(r.unitCost) || 0, WB.value(r)]);
+    const sheetRows = scope.slice().sort(wbSort).map((r) => [r.brand, r.boardType, WB.label(r.boardCategory), r.finish || '', nm('warehouses', r.warehouseId), Number(r.qty) || 0, GT_INVENTORY.balance(r).reserved, GT_INVENTORY.balance(r).damaged, GT_INVENTORY.balance(r).available, Number(r.unitCost) || 0, WB.value(r)]);
     const x = b ? s.brands[b.key] : null;
     const summary = b ? [[`${b.name} cladding quantity`, x.claddingQty], [`${b.name} cladding stock value`, x.claddingValue],
-      ...b.cladding.map((c) => [`Cladding ${c} unit price`, x.categories[c].price ?? 'Not set']), ...b.cladding.map((c) => [`Cladding ${c} stock value`, x.categories[c].value]),
+      ...WB.shownCategories(b, 'Cladding', all).map((c) => [`Cladding ${WB.label(c)} unit price`, x.categories[c].price ?? 'Not set']), ...WB.shownCategories(b, 'Cladding', all).map((c) => [`Cladding ${WB.label(c)} stock value`, x.categories[c].value]),
       ...(x.hasPartition ? [[`${b.name} partition quantity`, x.partitionQty], [`${b.name} partition unit price`, x.partitionPrice ?? 'Not set'], [`${b.name} partition stock value`, x.partitionValue]] : []),
       [`${b.name} total stock value`, x.total]]
       : [['Total board sheets', s.sheets], ['Total stock value', s.value], ['Total cladding stock value', s.claddingValue], ['Total partition stock value', s.partitionValue],
@@ -2314,15 +2324,17 @@
       </div>`;
   }
 
+  const wbColour = (r) => { const hex = (GT_COLOURS.chartOf(r.brand, r.finish) || {}).hex || GT_COLOURS.hexOf(r.finish);
+    return `<span class="clr">${hex ? `<i style="background:${hex}"></i>` : '<i class="clr-none"></i>'}${esc(r.finish)}</span>`; };
   function wbBrandView(b, s, canW) {
     const x = s.brands[b.key];
     if (wbCatBrand !== b.key) { wbCat = 'All'; wbQuery = ''; wbCatBrand = b.key; wbMode = 'Cladding'; }
     const mode = b.types.includes(wbMode) ? wbMode : 'Cladding', isPart = mode === 'Partition';
-    const cats = WB.categoriesFor(b, mode), groups = isPart ? x.partCategories : x.categories;
+    const cats = WB.shownCategories(b, mode, wbRows()), groups = isPart ? x.partCategories : x.categories;
     if (wbCat !== 'All' && !cats.includes(wbCat)) wbCat = 'All';
     const q = wbQuery.trim().toLowerCase();
     const list = wbRows().filter((r) => r.brand === b.name && r.boardType === mode).sort(wbSort);
-    const shown = list.filter((r) => (wbCat === 'All' || r.boardCategory === wbCat) && (!q || `${r.boardCategory} ${r.finish}`.toLowerCase().includes(q)));
+    const shown = list.filter((r) => (wbCat === 'All' || r.boardCategory === wbCat) && (!q || `${WB.label(r.boardCategory)} ${r.finish}`.toLowerCase().includes(q)));
     const typeQty = isPart ? x.partitionQty : x.claddingQty, typeVal = isPart ? x.partitionValue : x.claddingValue;
     const hero = `<section class="wb-hero tone-${b.key}">
       <div><small>${esc(b.name)} total stock value</small><b class="tnum">${wbMoney(x.total)}</b>
@@ -2335,8 +2347,10 @@
       <span class="wb-switch-label ${isPart ? 'on' : ''}" data-wbmode="Partition">Partition</span>
     </div>` : '';
     const priceLine = (g) => g.price == null || g.price === 0 ? '<em>Unit price not set</em>' : `${wbMoney(g.price)} per sheet${g.mixed ? ' <em>(older prices differ)</em>' : ''}`;
+    const unstocked = isPart ? [] : chartRows(b.name);
+    const colourCount = (c) => groups[c].count + unstocked.filter((r) => r.boardCategory === c).length;
     const catCards = `<div class="wb-cats">${cats.map((c) => { const g = groups[c]; return `<div class="wb-cat ${wbCat === c ? 'on' : ''}">
-        <button type="button" class="wb-cat-main" data-wbcat="${esc(c)}" aria-pressed="${wbCat === c}"><small>${esc(c)}</small><b class="tnum">${moneyShort(g.value)}</b><span>${wbSheets(g.qty)} &middot; ${g.count} ${g.count === 1 ? 'colour' : 'colours'}</span></button>
+        <button type="button" class="wb-cat-main" data-wbcat="${esc(c)}" aria-pressed="${wbCat === c}"><small>${esc(WB.label(c))}</small><b class="tnum">${moneyShort(g.value)}</b><span>${wbSheets(g.qty)} &middot; ${colourCount(c)} ${colourCount(c) === 1 ? 'colour' : 'colours'}</span></button>
         <div class="wb-cat-price"><span>${priceLine(g)}</span>${canW ? `<button type="button" class="wb-price-btn" data-wbprice="${esc(mode)}|${esc(c)}" ${g.count ? '' : 'disabled title="Add a colour to this category first"'}>${ic('pen')}Edit unit price</button>` : ''}</div>
       </div>`; }).join('')}
       ${wbStat(`Total ${b.name} ${mode.toLowerCase()} quantity`, num(typeQty), 'sheets')}
@@ -2344,20 +2358,30 @@
     const totalQty = sum(shown, (r) => r.qty), totalVal = sum(shown, WB.value);
     const noun = isPart ? 'partition colour' : 'cladding';
     const table = `<div class="table-wrap wb-table"><table><thead><tr><th>Board category</th><th>Colour / finish</th><th>Warehouse</th><th class="r">On hand</th><th class="r">Reserved</th><th class="r">Damaged</th><th class="r">Available</th><th class="r">Unit price</th><th class="r">Total stock value</th><th class="r">Actions</th></tr></thead><tbody>
-      ${shown.map((r) => `<tr class="static"><td data-label="Board category">${esc(r.boardCategory)}</td><td data-label="Colour / finish"><b>${esc(r.finish)}</b></td>
+      ${shown.map((r) => `<tr class="static"><td data-label="Board category">${esc(WB.label(r.boardCategory))}</td><td data-label="Colour / finish"><b>${wbColour(r)}</b></td>
         <td data-label="Warehouse">${esc(nm('warehouses', r.warehouseId))}</td><td class="r tnum" data-label="On hand">${num(r.qty)}</td><td class="r tnum" data-label="Reserved">${num(GT_INVENTORY.balance(r).reserved)}</td><td class="r tnum" data-label="Damaged">${num(GT_INVENTORY.balance(r).damaged)}</td><td class="r tnum" data-label="Available">${num(GT_INVENTORY.balance(r).available)}</td><td class="r tnum" data-label="Unit price">${wbMoney(r.unitCost)}</td><td class="r tnum" data-label="Total stock value"><b>${wbMoney(WB.value(r))}</b></td>
         <td class="r" data-label="Actions">${canW ? `<div class="wb-actions"><button class="ghost" data-wbedit="${r.id}" aria-label="Edit ${esc(r.finish)}">${ic('pen')}Edit</button></div>` : '<span class="muted">View only</span>'}</td></tr>`).join('')
       || `<tr class="static"><td colspan="10" class="wb-empty-row">${list.length ? 'Nothing matches this filter.' : `No ${esc(b.name)} ${noun} recorded yet.${canW ? ` <button class="link" data-wbaddcat="${esc(wbCat === 'All' ? '' : wbCat)}">Add the first one</button>` : ''}`}</td></tr>`}
       ${shown.length ? `<tr class="static total"><td data-label="Totals" colspan="2"><b>${wbCat === 'All' && !q ? `Total ${esc(b.name)} ${mode.toLowerCase()}` : 'Total shown'}</b></td><td></td><td class="r tnum" data-label="Quantity"><b>${num(totalQty)}</b></td><td></td><td></td><td class="r tnum">${num(sum(shown,r => GT_INVENTORY.balance(r).available))}</td><td class="r" data-label=""></td><td class="r tnum" data-label="Stock value"><b>${wbMoney(totalVal)}</b></td><td></td></tr>` : ''}
     </tbody></table></div>`;
-    const filter = cats.length > 1 ? `<div class="seg wb-filter">${['All'].concat(cats).map((c) => `<button data-wbcat="${esc(c)}" class="${wbCat === c ? 'on' : ''}">${c === 'All' ? 'All categories' : esc(c)}</button>`).join('')}</div>` : '<div class="wb-filter"></div>';
+    // brand colour chart: every colour as a chip, grouped by category; same filter and search as the table
+    const chartGrid = !isPart && GT_COLOURS.brandChart(b.name).length ? (() => {
+      const all = GT_COLOURS.brandChart(b.name).map((o) => ({ ...o, rows: list.filter((r) => (GT_COLOURS.chartOf(b.name, r.finish) || {}).code === o.code) }))
+        .map((o) => ({ ...o, cat: o.rows.length ? o.rows[0].boardCategory : o.category, qty: sum(o.rows, (r) => r.qty) }))
+        .filter((o) => (wbCat === 'All' || o.cat === wbCat) && (!q || `${WB.label(o.cat)} ${o.value}`.toLowerCase().includes(q)));
+      const chip = (o) => { const text = `<i style="background:${o.hex}"></i><b>${esc(o.name)}</b><small>${esc(o.code)}</small><span class="${o.qty ? 'has' : ''}">${o.rows.length ? wbSheets(o.qty) : 'No stock yet'}</span>`;
+        return canW ? `<button type="button" class="ec-chip" ${o.rows.length ? (o.rows.length === 1 ? `data-wbedit="${esc(o.rows[0].id)}"` : `data-wbfind="${esc(o.code)}"`) : `data-wbchart="${esc(o.code)}"`} aria-label="${o.rows.length ? 'Open' : 'Add stock for'} ${esc(o.value)}">${text}</button>` : `<div class="ec-chip">${text}</div>`; };
+      const parts = cats.map((c) => [c, all.filter((o) => o.cat === c)]).filter(([, l]) => l.length);
+      return `<div class="panel ec-chart"><div class="ec-head"><h3>${esc(b.name)} colour chart</h3><p>${canW ? 'Press a colour to add its stock, or to open it if it is already in stock.' : `Every colour on the ${esc(b.name)} chart.`}</p></div>${parts.map(([c, l]) => `<section><h4>${esc(WB.label(c))} <span class="tnum">${l.length}</span></h4><div class="ec-grid">${l.map(chip).join('')}</div></section>`).join('') || '<p class="ec-none">No chart colour matches this filter.</p>'}</div>`;
+    })() : '';
+    const filter = cats.length > 1 ? `<div class="seg wb-filter">${['All'].concat(cats).map((c) => `<button data-wbcat="${esc(c)}" class="${wbCat === c ? 'on' : ''}">${c === 'All' ? 'All categories' : esc(WB.label(c))}</button>`).join('')}</div>` : '<div class="wb-filter"></div>';
     const tools = `<div class="wb-tools">${filter}
       <label class="search wb-search">${ic('search')}<input placeholder="Search colour or finish" value="${esc(wbQuery)}" data-wbq aria-label="Search ${esc(b.name)} ${mode.toLowerCase()}"></label>
       ${canW ? `<button class="pill-btn solid" data-wbaddcat="${esc(wbCat === 'All' ? '' : wbCat)}">${ic('plus')}${isPart ? 'Add partition colour' : 'Add cladding'}</button>` : ''}</div>`;
     const intro = isPart ? `All ${esc(b.name)} partition boards are Normal colours and share one unit price, set on the card below.`
       : `${cats.length} pricing categories. Each category has one unit price, set on its card; every colour in it uses that price.`;
     return `${hero}${switcher}<section class="wb-section"><div class="wb-section-head"><div><h2>${esc(b.name)} ${mode.toLowerCase()}</h2><p>${intro}</p></div></div>
-      ${catCards}${tools}${table}</section>
+      ${catCards}${tools}${chartGrid}${table}</section>
       ${x.hasPartition ? '' : '<p class="wb-note wb-note-block">Ella is a foreign brand: it carries cladding only, so there is no partition section.</p>'}`;
   }
 
@@ -2366,7 +2390,7 @@
     if (!GT.can('write', 'stock')) return toast("Your role doesn't allow this");
     const editing = !!rec.id, locked = editing && !!rec.boardType;
     const start = { brand: WB.brand(rec.brand) ? rec.brand : preset.brand || 'Tinong', boardType: rec.boardType || preset.boardType || 'Cladding', boardCategory: rec.boardCategory || preset.boardCategory || '' };
-    const opt = (list, cur) => list.map((v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+    const opt = (list, cur) => list.map((v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(WB.label(v))}</option>`).join('');
     const m = modal(locked ? `Edit ${rec.brand} ${String(rec.boardType).toLowerCase()} colour` : editing ? 'Assign brand and board type' : 'Add board stock', `<form class="wb-form" novalidate>
       <div class="fld-row"><label class="fld">Brand<select name="brand" ${locked ? 'disabled' : ''}>${WB.BRANDS.map((b) => `<option value="${esc(b.name)}" ${b.name === start.brand ? 'selected' : ''}>${esc(b.name)} (${b.origin.toLowerCase()})</option>`).join('')}</select></label>
         <label class="fld">Inventory type<select name="boardType" ${locked ? 'disabled' : ''}></select></label></div>
@@ -2381,12 +2405,12 @@
     </form>`);
     const f = $('form', m), el = (n) => f.elements[n];
     if(editing) lockBalance(m);
-    el('finish').value = rec.finish || ''; el('qty').value = rec.qty ?? '';
+    el('finish').value = rec.finish || preset.finish || ''; el('qty').value = rec.qty ?? '';
     function sync() {
       const b = WB.brand(el('brand').value) || WB.BRANDS[0];
       const type = b.types.includes(el('boardType').value) ? el('boardType').value : (b.types.includes(start.boardType) ? start.boardType : b.types[0]);
       el('boardType').innerHTML = opt(b.types, type); el('boardType').value = type;
-      const cats = WB.categoriesFor(b, type);
+      const cats = WB.shownCategories(b, type, wbRows());
       const cat = cats.includes(el('boardCategory').value) ? el('boardCategory').value : (cats.includes(start.boardCategory) ? start.boardCategory : cats[0]);
       el('boardCategory').innerHTML = opt(cats, cat); el('boardCategory').value = cat;
       el('boardCategory').disabled = cats.length === 1;
@@ -2394,13 +2418,19 @@
       const own = editing && rec.boardType === type && rec.boardCategory === cat && rec.brand === b.name;
       let price = g.price != null ? g.price : own ? Number(rec.unitCost) || 0 : null; if (price === 0) price = null;
       const typeNote = type === 'Partition' ? `${b.name} partition boards are Normal colours only. ` : b.origin === 'Foreign' ? `${b.name} is a foreign brand: cladding only. ` : '';
-      $('[data-wbtypenote]', f).innerHTML = `${typeNote}Unit price: <b>${price == null ? 'not set yet' : wbMoney(price) + ' per sheet'}</b>, the ${esc(b.name)} ${type.toLowerCase()} ${esc(cat.toLowerCase())} price. ${price == null ? 'Set it on the category card after adding this colour.' : 'Change it on the category card.'}`;
+      $('[data-wbtypenote]', f).innerHTML = `${typeNote}Unit price: <b>${price == null ? 'not set yet' : wbMoney(price) + ' per sheet'}</b>, the ${esc(b.name)} ${type.toLowerCase()} ${esc(WB.label(cat).toLowerCase())} price. ${price == null ? 'Set it on the category card after adding this colour.' : 'Change it on the category card.'}`;
       const known = wbRows().filter((r) => r.brand === b.name && r.boardType === type && r.boardCategory === cat).map((r) => r.finish);
-      const examples = b.origin === 'Local' && type === 'Cladding' ? (WB.EXAMPLES[cat] || []) : [];
-      const chart = b.name === 'Tinong' ? GT_COLOURS.tinong() : b.name === 'Ella' ? GT_COLOURS.jx() : [];
+      const chart = GT_COLOURS.brandChart(b.name);
+      const examples = !chart.length && b.origin === 'Local' && type === 'Cladding' ? (WB.EXAMPLES[cat] || []) : [];
       $('#wb-finishes', f).innerHTML = [...new Set(examples.concat(known))].map((v) => `<option value="${esc(v)}">`).join('')
-        + chart.filter((o) => !known.includes(o.value)).map((o) => `<option value="${esc(o.value)}" label="${esc(o.chart)}">`).join('');
+        + chart.filter((o) => !known.includes(o.value)).map((o) => `<option value="${esc(o.value)}" label="${esc(type === 'Cladding' ? WB.label(o.category) : o.chart)}">`).join('');
     }
+    // a chart colour brings its own cladding category
+    el('finish').addEventListener('change', () => {
+      const o = GT_COLOURS.chartOf(el('brand').value, el('finish').value); if (!o) return;
+      el('finish').value = o.value;
+      if (el('boardType').value === 'Cladding' && el('boardCategory').value !== o.category) { el('boardCategory').value = o.category; el('boardCategory').dispatchEvent(new Event('change', { bubbles: true })); if (window.GTSelect) GTSelect.refresh(el('boardCategory')); }
+    });
     el('brand').addEventListener('change', sync); el('boardType').addEventListener('change', sync); el('boardCategory').addEventListener('change', sync);
     sync();
 
@@ -2424,10 +2454,10 @@
   function boardPriceModal(brandName, type, cat) {
     if (!GT.can('write', 'stock')) return toast("Your role doesn't allow this");
     const rows = wbRows().filter((r) => r.brand === brandName && r.boardType === type && r.boardCategory === cat);
-    if (!rows.length) return toast(`Add a colour to ${brandName} ${cat.toLowerCase()} first, then set its unit price.`);
+    if (!rows.length) return toast(`Add a colour to ${brandName} ${WB.label(cat).toLowerCase()} first, then set its unit price.`);
     const g = WB.categoryPrice(rows, brandName, type, cat), qty = sum(rows, (r) => r.qty);
     const m = modal(`Edit unit price · ${brandName} ${type.toLowerCase()}`, `<form class="wb-form" novalidate>
-      <p class="page-sub" style="margin:0 0 12px"><b>${esc(cat)}</b>: one unit price for all ${rows.length} colour${rows.length === 1 ? '' : 's'} (${wbSheets(qty)}).${g.mixed ? ' Some colours currently have different prices; saving gives them all this one price.' : ''}</p>
+      <p class="page-sub" style="margin:0 0 12px"><b>${esc(WB.label(cat))}</b>: one unit price for all ${rows.length} colour${rows.length === 1 ? '' : 's'} (${wbSheets(qty)}).${g.mixed ? ' Some colours currently have different prices; saving gives them all this one price.' : ''}</p>
       <label class="fld">Unit price (&#8358; per sheet)<input name="price" type="number" min="0" step="any" inputmode="decimal" required></label>
       <div class="wb-calc" aria-live="polite"></div>
       <p class="auth-err" role="alert"></p>
@@ -2435,7 +2465,7 @@
     const f = $('form', m), inp = f.elements.price;
     inp.value = g.price ?? '';
     const calc = () => { const p = Number(inp.value), ok = inp.value !== '' && p >= 0;
-      $('.wb-calc', f).innerHTML = `<span>New ${esc(cat.toLowerCase())} stock value</span><b class="tnum">${ok ? wbMoney(qty * p) : '—'}</b><small>${ok ? `${wbSheets(qty)} &times; ${wbMoney(p)}` : 'Total sheets × unit price'}</small>`; };
+      $('.wb-calc', f).innerHTML = `<span>New ${esc(WB.label(cat).toLowerCase())} stock value</span><b class="tnum">${ok ? wbMoney(qty * p) : '—'}</b><small>${ok ? `${wbSheets(qty)} &times; ${wbMoney(p)}` : 'Total sheets × unit price'}</small>`; };
     inp.addEventListener('input', calc); calc(); setTimeout(() => inp.focus(), 30);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -2444,7 +2474,7 @@
       try { if (inp.value === '') throw new Error('Enter the unit price.'); ups = WB.priceUpdates(rows, brandName, type, cat, inp.value); } catch (ex) { err.textContent = ex.message; return; }
       btn.disabled = true; btn.textContent = 'Saving…';
       ups.forEach(({ id, patch }) => { const before = { ...db.get('stock', id) }; HOOK.stock({ ...before, ...patch }, before); db.update('stock', id, patch); });
-      if (await wbCommitted()) { closeModal(); toast(`${brandName} ${cat.toLowerCase()} unit price set to ${wbMoney(Number(inp.value))}`); route(); }
+      if (await wbCommitted()) { closeModal(); toast(`${brandName} ${WB.label(cat).toLowerCase()} unit price set to ${wbMoney(Number(inp.value))}`); route(); }
       else { btn.disabled = false; btn.textContent = 'Save unit price'; err.textContent = 'Not saved. See the message above and try again.'; }
     });
   }
@@ -2477,6 +2507,8 @@
     if ((x = t.closest('[data-wbprice]'))) { const [type, cat] = x.dataset.wbprice.split('|'); boardPriceModal(b.name, type, cat); return true; }
     if ((x = t.closest('[data-wbcat]'))) { wbCat = wbCat === x.dataset.wbcat && x.closest('.wb-cat') ? 'All' : x.dataset.wbcat; wallBoardsPage(); return true; }
     if ((x = t.closest('[data-wbaddcat]'))) { boardForm({}, { brand: b.name, boardType: mode, boardCategory: x.dataset.wbaddcat || undefined }); return true; }
+    if ((x = t.closest('[data-wbchart]'))) { const o = GT_COLOURS.chartOf(b.name, x.dataset.wbchart); boardForm({}, { brand: b.name, boardType: 'Cladding', boardCategory: o.category, finish: o.value }); return true; }
+    if ((x = t.closest('[data-wbfind]'))) { wbQuery = x.dataset.wbfind; wallBoardsPage(); return true; }
     if ((x = t.closest('[data-wbedit]'))) { boardForm(db.get('stock', x.dataset.wbedit)); return true; }
     if ((x = t.closest('[data-wbdel]'))) { boardDelete(db.get('stock', x.dataset.wbdel)); return true; }
     return false;

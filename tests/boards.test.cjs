@@ -114,7 +114,7 @@ test('validation: whole, non-negative quantities; valid categories; a colour is 
   assert.throws(() => B.validate({ ...ok, qty: -1 }), /zero or more/);
   assert.throws(() => B.validate({ ...ok, qty: 2.5 }), /whole number/);
   assert.throws(() => B.validate({ ...ok, qty: '' }), /Quantity/);
-  assert.throws(() => B.validate({ ...ok, boardCategory: 'Brushed colours' }), /cladding category/);
+  assert.throws(() => B.validate({ ...ok, brand: 'Rong Tai', boardCategory: 'Brushed colours' }), /cladding category/);
   assert.throws(() => B.validate({ ...ok, finish: '  ' }), /colour or finish/);
   assert.throws(() => B.validate({ ...ok, brand: 'Unknown' }), /brand/);
 });
@@ -156,4 +156,32 @@ test('an older record can be converted by giving it a brand, type and colour', (
   assert.equal(v.category, 'Cladding / partition boards');
   assert.equal(v.boardCategory, 'Normal colours');
   assert.equal(v.unitCost, 10, 'keeps its own price when the category has no price yet');
+});
+
+test('all 72 Ella chart colours sit in a valid Ella category', () => {
+  const C = require('../assets/js/colours.js'), jx = C.jx(), count = (c) => jx.filter((o) => o.category === c).length;
+  assert.equal(new Set(jx.map((o) => o.code)).size, 72);
+  assert.ok(jx.every((o) => B.brand('Ella').cladding.includes(o.category)));
+  assert.deepEqual(B.brand('Ella').cladding.map(count), [56, 4, 5, 4, 3]); // Normal, Brushed, Formica, Mirror, Special
+  assert.equal(C.jxOf('jx 8863 black').category, 'Normal colours');
+  assert.equal(C.jxOf('Tea Mirror').category, 'Mirror colours');
+  assert.equal(C.jxOf('NT12 Black'), null);
+  assert.equal(B.label('Exclusive colours'), 'Special colours');
+});
+
+test('Tinong chart colours follow the marked chart and valid Tinong categories', () => {
+  const C = require('../assets/js/colours.js'), t = B.brand('Tinong'), nt = C.tinong(), codes = (c) => nt.filter((o) => o.category === c).map((o) => o.code).join(' ');
+  assert.equal(new Set(nt.map((o) => o.code)).size, 57);
+  assert.ok(nt.every((o) => t.cladding.includes(o.category)));
+  assert.equal(codes('Mirror colours'), 'NT44 NT45 NT46');
+  assert.equal(codes('Brushed colours'), 'NT47 NT48 NT49');
+  assert.equal(codes('Formica colours'), 'NT51 NT52 NT53');
+  assert.equal(C.chartOf('Tinong', 'nt5').name, 'Jade Silver');
+  assert.equal(C.chartOf('Tinong', 'JX-8823 Black'), null);
+  assert.deepEqual(C.brandChart('Rong Tai'), []);
+  const old = rec({ brand: 'Tinong', boardType: 'Cladding', boardCategory: 'Special finishes', finish: 'x', qty: 1 });
+  assert.ok(!B.shownCategories(t, 'Cladding', []).includes('Special finishes'));
+  assert.ok(B.shownCategories(t, 'Cladding', [old]).includes('Special finishes'));
+  assert.ok(B.shownCategories(B.brand('Rong Tai'), 'Cladding', []).includes('Special finishes'));
+  assert.throws(() => B.validate({ brand: 'Rong Tai', boardType: 'Cladding', boardCategory: 'Brushed colours', finish: 'x', qty: 1 }));
 });

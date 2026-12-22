@@ -9,7 +9,7 @@ test('complete migration files install in order against the original schema', { 
     await db.exec(`create role authenticated; create role anon; create role service_role;
       create schema auth; create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}');
       create function auth.uid() returns uuid language sql as $$ select '00000000-0000-0000-0000-000000000001'::uuid $$;`);
-    const files = ['schema.sql','002_head_admin_access.sql','003_operations_modules.sql','004_items.sql','005_trading_workspace.sql','006_cladding_partition_boards.sql','007_board_unit_prices.sql','008_accessories_items.sql','009_item_colour_size.sql','010_inventory_movements.sql','011_sales_order_items.sql','012_inventory_controls.sql'];
+    const files = ['schema.sql','002_head_admin_access.sql','003_operations_modules.sql','004_items.sql','005_trading_workspace.sql','006_cladding_partition_boards.sql','007_board_unit_prices.sql','008_accessories_items.sql','009_item_colour_size.sql','010_inventory_movements.sql','011_sales_order_items.sql','012_inventory_controls.sql','013_tinong_board_categories.sql'];
     if(process.env.GORPAT_REPAIR_TEST==='1')files.splice(files.indexOf('010_inventory_movements.sql'),2,'GORPAT_repair_010_011.sql');
     for (const file of files) {
       try {
@@ -33,6 +33,9 @@ test('complete migration files install in order against the original schema', { 
     const stock=async()=> (await db.query("select data from public.records where id='st_batch'")).rows[0].data;
     await insert('items','it_sample',{name:'Handle',unit:'pc'});
     await insert('stock','st_batch',{warehouseId:'wh_test',itemId:'it_sample',unit:'pc',qty:0});
+    const board=(id,brand,cat)=>insert('stock',id,{category:'Cladding / partition boards',brand,boardType:'Cladding',boardCategory:cat,finish:id,qty:0});
+    await board('st_nt47','Tinong','Brushed colours'); await board('st_nt51','Tinong','Formica colours');
+    await assert.rejects(board('st_rt','Rong Tai','Brushed colours'),/cladding category/);
     const line={id:'li_sample',itemId:'it_sample',qty:6,rate:20,desc:'Handle',unit:'pc'};
     await insert('procurement','pr_order',{vendorId:'ve_test',status:'Ordered',items:[line]});
     const receipt={stockId:'st_batch',purchaseId:'pr_order',orderLineId:'li_sample',warehouseId:'wh_test',qty:4,unit:'pc',status:'Accepted',ref:'GRN-1'};

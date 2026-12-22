@@ -25,7 +25,7 @@
     ['NT22', 'Lemon Yellow', '#f5a623'], ['NT23', 'Orange Yellow', '#f07f1e'], ['NT24', 'Apple Green', '#1fa03c'],
     ['NT25', 'Jade Green', '#0d6e45'], ['NT26', 'Light Green', '#8cc63f'], ['NT27', 'Lemon Green', '#b5c82b'],
     ['NT28', 'Glossy White', '#f4f4f2'], ['NT29', 'Glossy Off White', '#ece6da'], ['NT30', 'Glossy Cream White', '#eadcc6'],
-    ['NT31', 'Glossy Black', '#141414'], ['NT32', 'Glossy Dark Grey', '#55595c'], ['NT33', 'Glossy Red Coffee', '#3b2228'],
+    ['NT31', 'Glossy Black', '#141414'], ['NT32', 'Glossy Dark Grey', '#55595c'], ['NT33', 'Glossy Red Copper', '#3b2228'],
     ['NT34', 'Glossy Red', '#e5303e'], ['NT35', 'Glossy Rose Red', '#c93273'], ['NT36', 'Glossy Orange Red', '#f2602b'],
     ['NT37', 'Glossy Dark Blue', '#20398f'], ['NT38', 'Glossy Telecom Blue', '#1f80c8'], ['NT39', 'Glossy Purple', '#6a2f88'],
     ['NT40', 'Glossy Lemon Yellow', '#f6b81c'], ['NT41', 'Glossy Jade Green', '#137a4a'], ['NT42', 'Glossy Light Green', '#85c540'],
@@ -36,31 +36,49 @@
     ['NT55', 'Finland Green', '#1b98a0'], ['NT56', 'Pink', '#e58bb5'], ['NT57', 'Orange', '#f28a1c'],
   ];
   const JX = [
-    ['JX-8801', 'Silver Grey', '#b3b5b8'], ['JX-8802', 'Flash Silver', '#c3c4c6'], ['JX-8803', 'Champagne Silver', '#b0aa9e'],
-    ['JX-8804', 'Champagne Gold', '#b6aa96'], ['JX-8805', 'Gold Metallic', '#c8b07a'], ['JX-8806', 'Palm Copper', '#b98a55'],
+    ['JX-8801', 'Silver Grey', '#b3b5b8'], ['JX-8802', 'Flash Silver', '#c3c4c6'], ['JX-8803', 'Champagne Silver', '#c9c5ad'],
+    ['JX-8804', 'Champagne Gold', '#d0c3a1'], ['JX-8805', 'Gold Metallic', '#ebcf7c'], ['JX-8806', 'Palm Copper', '#c48b3e'],
     ['JX-8807', 'Milk White', '#f1f1ee'], ['JX-8809', 'Pure White', '#f6f6f4'], ['JX-8810', 'Matte White', '#e9e9e4'],
-    ['JX-8811', 'Ivory White', '#d9d4c0'], ['JX-8812', 'Light Grey', '#a9abab'], ['JX-8813', 'Bank Grey', '#6c7276'],
-    ['JX-8814', 'Mouse Grey', '#4a4f52'], ['JX-8815', 'Deep Grey', '#353a3e'], ['JX-8817', 'Bright Yellow', '#e9d39c'],
-    ['JX-8818', 'Yellow', '#f2b22e'], ['JX-8819', 'Orange Yellow', '#e9782a'], ['JX-8820', 'Light Coffee', '#6c5a4c'],
-    ['JX-8821', 'Red Coffee', '#2e1d1d'], ['JX-8822', 'Deep Coffee', '#2f2a28'], ['JX-8823', 'Black', '#1e2224'],
-    ['JX-8824', 'Sparkling Black', '#232a28'], ['JX-8826', 'Pink', '#f0b4c8'], ['JX-8827', 'Rose Red', '#c85a7c'],
-    ['JX-8828', 'Orange', '#f26b3a'], ['JX-8829', 'Red', '#d4202e'], ['JX-8830', 'Jujube Red', '#6a1e22'],
-    ['JX-8831', 'Deep Rose', '#4a2228'], ['JX-8832', 'Violet', '#6b3fa0'], ['JX-8833', 'Bloom White', '#a8e6c4'],
-    ['JX-8834', 'Shoots Green', '#bfe6c4'], ['JX-8835', 'Apple Green', '#7fd0a8'], ['JX-8836', 'Jade Green', '#2e9a7c'],
-    ['JX-8837', 'Post Green', '#116a4e'], ['JX-8838', 'Finland Green', '#14a39a'], ['JX-8839', 'Grid Green', '#0b6656'],
-    ['JX-8840', 'Jade Metallic', '#5cc4a0'], ['JX-8842', 'Sky Blue', '#6cc4e8'], ['JX-8843', 'Light Blue', '#48a4d4'],
-    ['JX-8844', 'Telecom Blue', '#2c7cc0'], ['JX-8845', 'Deep Blue', '#1e3a6e'], ['JX-8846', 'Police Blue', '#173a48'],
-    ['JX-8849', 'Glossy White', '#f8f8f8'], ['JX-8850', 'Glossy Ivory White', '#ece8d6'], ['JX-8851', 'Glossy Light Green', '#5cbc4c'],
-    ['JX-8852', 'Glossy Apple Green', '#1e9a48'], ['JX-8854', 'Glossy Light Blue', '#a8cce8'], ['JX-8855', 'Glossy Telecom Blue', '#8cb4e0'],
-    ['JX-8857', 'Glossy Yellow', '#f6c21c'], ['JX-8858', 'Glossy Orange Yellow', '#f08a2a'], ['JX-8859', 'Glossy Orange', '#f08a78'],
-    ['JX-8860', 'Glossy Rose Red', '#c03a6a'], ['JX-8861', 'Glossy Red', '#b8202e'], ['JX-8862', 'Glossy Jujube Red', '#4a1420'],
-    ['JX-8863', 'Glossy Black', '#141820'], ['JX-8865', 'Glossy Deep Blue', '#1c3c9c'], ['JX-8866', 'Silver Mirror', '#d0d4d8'],
-    ['JX-8867', 'Gold Mirror', '#e8b820'], ['JX-8868', 'Tea Mirror', '#6a3818'], ['JX-8869', 'Rose Mirror', '#a85a3a'],
-    ['JX-8872', 'White Oak', '#dccfb4'], ['JX-8873', 'Large Flower White', '#eceae6'], ['JX-8879', 'Dark Maple Wood', '#4a2e20'],
-    ['JX-8880', 'Teak', '#6a3a22'], ['JX-8881', 'Red Oak', '#8a3a1e'], ['JX-8882', 'Red Walnut', '#5a1e16'],
-    ['JX-8889', 'Brush Silver', '#d8d8d8'], ['JX-8890', 'Brush Gold', '#c8b04a'], ['JX-8891', 'Brush Brown', '#6a5048'],
-    ['JX-8892', 'Brush Black', '#14181c'], ['JX-8893', 'Pearl White', '#d8dcdc'], ['JX-8894', 'Pearl Red', '#d01818'],
+    ['JX-8811', 'Ivory White', '#d6ca99'], ['JX-8812', 'Light Grey', '#a9abab'], ['JX-8813', 'Bank Grey', '#6c7276'],
+    ['JX-8814', 'Mouse Grey', '#4e4e46'], ['JX-8815', 'Deep Grey', '#414750'], ['JX-8817', 'Bright Yellow', '#eed369'],
+    ['JX-8818', 'Yellow', '#ffc501'], ['JX-8819', 'Orange Yellow', '#ea811f'], ['JX-8820', 'Light Coffee', '#8e7354'],
+    ['JX-8821', 'Red Coffee', '#48332d'], ['JX-8822', 'Deep Coffee', '#3a332e'], ['JX-8823', 'Black', '#1e2224'],
+    ['JX-8824', 'Sparkling Black', '#272424'], ['JX-8826', 'Pink', '#cf7488'], ['JX-8827', 'Rose Red', '#ac3148'],
+    ['JX-8828', 'Orange', '#de4d1b'], ['JX-8829', 'Red', '#b52024'], ['JX-8830', 'Jujube Red', '#691f23'],
+    ['JX-8831', 'Deep Rose', '#491b26'], ['JX-8832', 'Violet', '#5a335c'], ['JX-8833', 'Bloom White', '#a4d1b4'],
+    ['JX-8834', 'Shoots Green', '#71b02c'], ['JX-8835', 'Apple Green', '#378d4d'], ['JX-8836', 'Jade Green', '#2b6356'],
+    ['JX-8837', 'Post Green', '#235049'], ['JX-8838', 'Finland Green', '#276d73'], ['JX-8839', 'Grid Green', '#124950'],
+    ['JX-8840', 'Jade Metallic', '#72a196'], ['JX-8842', 'Sky Blue', '#4b93c2'], ['JX-8843', 'Light Blue', '#23629a'],
+    ['JX-8844', 'Telecom Blue', '#235295'], ['JX-8845', 'Deep Blue', '#283b61'], ['JX-8846', 'Police Blue', '#2d3a49'],
+    ['JX-8849', 'Glossy White', '#f8f8f8'], ['JX-8850', 'Glossy Ivory White', '#e5e0b7'], ['JX-8851', 'Glossy Light Green', '#6fac2c'],
+    ['JX-8852', 'Glossy Apple Green', '#45914c'], ['JX-8854', 'Glossy Light Blue', '#2b68a7'], ['JX-8855', 'Glossy Telecom Blue', '#30589d'],
+    ['JX-8857', 'Glossy Yellow', '#fabd00'], ['JX-8858', 'Glossy Orange Yellow', '#db731a'], ['JX-8859', 'Glossy Orange', '#f0643a'],
+    ['JX-8860', 'Glossy Rose Red', '#c23f59'], ['JX-8861', 'Glossy Red', '#b23339'], ['JX-8862', 'Glossy Jujube Red', '#742f39'],
+    ['JX-8863', 'Glossy Black', '#141820'], ['JX-8865', 'Glossy Deep Blue', '#212f66'], ['JX-8866', 'Silver Mirror', '#a89ca3'],
+    ['JX-8867', 'Gold Mirror', '#975b2a'], ['JX-8868', 'Tea Mirror', '#562516'], ['JX-8869', 'Rose Mirror', '#68271a'],
+    ['JX-8872', 'White Oak', '#d8c7a8'], ['JX-8873', 'Large Flower White', '#eceae6'], ['JX-8879', 'Dark Maple Wood', '#744636'],
+    ['JX-8880', 'Teak', '#79402a'], ['JX-8881', 'Red Oak', '#813215'], ['JX-8882', 'Red Walnut', '#65160e'],
+    ['JX-8889', 'Brush Silver', '#b2b0b0'], ['JX-8890', 'Brush Gold', '#d0b15a'], ['JX-8891', 'Brush Brown', '#996858'],
+    ['JX-8892', 'Brush Black', '#14181c'], ['JX-8893', 'Pearl White', '#d8dcdc'], ['JX-8894', 'Pearl Red', '#be1215'],
   ];
+
+  /* Ella board category of each chart colour, as marked on the chart by the office. Everything not listed
+   * here is a Normal colour. 'Exclusive colours' is the saved name of the group shown as Special colours. */
+  const JX_GROUPS = {
+    'Mirror colours': ['JX-8866', 'JX-8867', 'JX-8868', 'JX-8869'],
+    'Formica colours': ['JX-8872', 'JX-8879', 'JX-8880', 'JX-8881', 'JX-8882'],
+    'Brushed colours': ['JX-8889', 'JX-8890', 'JX-8891', 'JX-8892'],
+    'Exclusive colours': ['JX-8873', 'JX-8893', 'JX-8894'],
+  };
+  /* Tinong cladding category of each chart colour, from the office's marks on NT31-NT57. NT01-NT30 (plain
+   * colours) and NT50 (printed "Arabescato Normal") were not marked and are kept as Normal colours. */
+  const NT_GROUPS = {
+    'Mirror colours': ['NT44', 'NT45', 'NT46'],
+    'Brushed colours': ['NT47', 'NT48', 'NT49'],
+    'Formica colours': ['NT51', 'NT52', 'NT53'],
+  };
+  const ntCategory = (code) => Object.keys(NT_GROUPS).find((c) => NT_GROUPS[c].includes(code)) || 'Normal colours';
+  const jxCategory = (code) => Object.keys(JX_GROUPS).find((c) => JX_GROUPS[c].includes(code)) || 'Normal colours';
 
   // every option as { value, hex, chart }; value is what is saved, e.g. "NT12 Black"
   const chart = (rows, name) => rows.map(([code, n, hex]) => ({ value: `${code} ${n}`, hex, chart: name }));
@@ -70,6 +88,19 @@
   const BY = new Map(OPTIONS.map((o) => [norm(o.value), o]));
 
   const find = (v) => BY.get(norm(v)) || null;
+  const full = (rows, name, category) => rows.map(([code, n, hex]) => ({ value: `${code} ${n}`, code, name: n, hex, chart: name, category: category(code) }));
+  const jx = () => full(JX, 'JX chart (Ella Bond / GORPAT)', jxCategory);
+  const tinong = () => full(TINONG, 'Tinong chart', ntCategory);
+  // the colour chart of a board brand; [] for a brand without one
+  const brandChart = (brand) => (brand === 'Ella' ? jx() : brand === 'Tinong' ? tinong() : []);
+  // the chart colour meant by a saved finish: by its code ("JX8823", "nt 5"), else by its exact name ("Tea Mirror")
+  function chartOf(brand, v) {
+    const m = (brand === 'Ella' ? /\bjx[\s-]*(\d{4})\b/i : /\bnt[\s-]*(\d{1,2})\b/i).exec(String(v || '')), n = norm(v);
+    const code = m && (brand === 'Ella' ? 'JX-' + m[1] : 'NT' + m[1].padStart(2, '0'));
+    return brandChart(brand).find((o) => (m ? o.code === code : norm(o.name) === n)) || null;
+  }
+  const jxOf = (v) => chartOf('Ella', v);
+
   // swatch colour for a saved value: exact option, else a plain colour word inside it ("Matt black" -> black)
   function hexOf(v) {
     const o = find(v); if (o) return o.hex;
@@ -85,7 +116,7 @@
     return isSize(c) ? { colour: '', size: s || c } : { colour: c, size: s };
   }
 
-  const api = { BASIC, TINONG, JX, OPTIONS, find, hexOf, isSize, split, tinong: () => chart(TINONG, 'Tinong chart'), jx: () => chart(JX, 'JX chart (Ella Bond / GORPAT)') };
+  const api = { BASIC, TINONG, JX, OPTIONS, find, hexOf, isSize, split, tinong, jx, jxOf, brandChart, chartOf };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.GT_COLOURS = api;
 })(typeof window !== 'undefined' ? window : globalThis);
