@@ -99,3 +99,8 @@ Reservations currently belong to a batch and reference, without automatic per-or
 - **Purchase order → Post to stock** (stock goes up). The button sits next to the supplier on the Purchase orders list and at the bottom of an open order. Choose the batch each item goes into and how much arrived, tick that the goods were inspected and accepted, then press Post to stock. GORPAT creates an accepted purchase receive per item and posts it; the order moves to Delivered when everything has arrived. An order still in Sourcing asks to be marked Ordered first.
 - Part deliveries are fine: enter what arrived or left, set the rest to 0, and press the button again later. Quantities above what is left on the order, or above a batch's available stock, are refused.
 - Packages and Purchase receives still list every document these buttons create, with the same database checks.
+
+## Prices on orders
+
+- **Purchase orders are priced in tons**: line total = tons × price per ton. Tons fill in from the item's weight per piece (or pieces per ton) and the quantity; type them when the item has no weight. The cost per stock unit needed for receiving is calculated from this.
+- **Sales orders show no prices.** An invoice created from an order starts with the catalogue selling prices; check or enter them on the invoice.

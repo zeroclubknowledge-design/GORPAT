@@ -770,19 +770,25 @@
     const lines=remainingLines(r,purchase).filter(l=>l.remaining>0);
     return lines.length ? lines.map(l=>l.desc+' × '+num(l.remaining)+' '+l.unit).join(' / ') : 'Fulfilled';
   }});
+  // tonnage of one or more purchase orders; '-' when no line has a known weight
+  const tonsText = (orders) => {
+    const all = orders.map((r) => GT_SALES.tonnage(r, db.all('items'))), tons = sum(all, (t) => t.tons);
+    return tons || !all.some((t) => t.missing) ? tons.toLocaleString('en-NG', { maximumFractionDigits: 3 }) : '-';
+  };
   PAGES.procurement = function () {
     const opts = purchaseCategoryOptions(), key = location.hash.split('/')[2] || 'all';
     const sel = opts.find(([k]) => k === key) || opts[0], proc = purchaseCategoryRows(sel[0]), label = sel[0] === 'all' ? '' : sel[1];
     const seg = `<div class="filter-panel"><nav class="seg tabbar so-cats" aria-label="Purchase order category">${opts.map(([k, l]) => `<a href="#/procurement${k === 'all' ? '' : '/' + k}" class="${k === sel[0] ? 'on' : ''}" ${k === sel[0] ? 'aria-current="page"' : ''}>${esc(k === 'all' ? 'All orders' : l)}<span class="n tnum">${purchaseCategoryRows(k).length}</span></a>`).join('')}</nav></div>`;
     const pipe = ['Sourcing', 'Ordered', 'In transit', 'Delivered'].map((s, i) => { const n = proc.filter((p) => p.status === s); return `<div class="pipe p${i + 1}"><small>${s}</small><b class="tnum">${n.length}</b><small class="tnum">${moneyShort(n.reduce((a, p) => a + p.value, 0))}</small></div>`; }).join('');
     const toReceive = proc.filter((r) => orderStockState(r, true).kind === 'ready').length;
+    const open = proc.filter((r) => r.status !== 'Cancelled' && orderStockState(r, true).kind !== 'done');
     tablePage({ key: 'pr-' + sel[0], title: label ? `${label} purchase orders` : 'Purchase orders', col: 'procurement', rows: proc, addLabel: 'New purchase order',
       extraTop: `<div class="module-intro"><p>${label ? `Supplier orders for ${esc(label.toLowerCase())}. New orders added here are filed under ${esc(label)}. ` : 'Orders placed with suppliers. '}When goods arrive, press <b>Post to stock</b> on the order: choose the stock batch for each item and stock goes up. Nothing changes stock until then.</p><div>${canSee('receipts') ? '<a href="#/receipts">Purchase receives &rarr;</a>' : ''}${canSee('bills') ? '<a href="#/bills">Bills &rarr;</a>' : ''}</div></div>`
-        + kpiRow([[label ? 'Orders' : 'All orders', proc.length], ['Waiting to be received', toReceive, '', toReceive > 0], ['Open order value', moneyShort(sum(proc.filter((r) => !['Cancelled'].includes(r.status) && orderStockState(r, true).kind !== 'done'), (r) => Array.isArray(r.items) ? GT_SALES.total(r) : Number(r.value) || 0))]])
+        + kpiRow([[label ? 'Orders' : 'All orders', proc.length], ['Waiting to be received', toReceive, '', toReceive > 0], ['Tons on order', tonsText(open)]])
         + `<div class="pipeline">${pipe}</div>` + seg,
       columns: [
       { label: 'Reference', get: (r) => r.ref }, { label: 'Date', get: (r) => fmtD(r.date) }, { label: 'Supplier', get: (r) => (vendor(r.vendorId) || {}).name || '-' }, ...(GT.can('read','purchase_receives')?[stockActionColumn(true)]:[]), ...(label ? [] : [{ label: 'Category', get: orderCategory }]), { label: 'Items', get: (r) => GT_SALES.lines(r).map((l) => l.desc).join(' / ') || r.item || '-' }, { label: 'Quantities', get: GT_SALES.quantities },
-      { label: 'Order value', r: true, get: (r) => money(Array.isArray(r.items) ? GT_SALES.total(r) : r.value) }, ...(GT.can('read','purchase_receives')?[outstandingColumn(true)]:[]), { label: 'Status', html: true, get: (r) => chip(r.status) }] });
+      { label: 'Tons', r: true, get: (r) => tonsText([r]) }, { label: 'Order value', r: true, get: (r) => money(Array.isArray(r.items) ? GT_SALES.total(r) : r.value) }, ...(GT.can('read','purchase_receives')?[outstandingColumn(true)]:[]), { label: 'Status', html: true, get: (r) => chip(r.status) }] });
   };
 
   PAGES.expenses = function () {
@@ -1085,7 +1091,7 @@
     const n = db.all(col).map((r) => parseInt(String(r.ref || '').replace(/\D/g, ''), 10) || 0);
     return prefix + String((n.length ? Math.max(...n) : 0) + 1).padStart(pad, '0');
   }
-  const kpiRow = (items) => `<div class="kpis${items.length === 3 ? ' three' : ''}">${items.map(([l, v, s, accent]) => `<div class="kpi${accent ? ' accent' : ''}"><small>${l}</small><b class="tnum">${v}</b>${s ? `<span>${s}</span>` : ''}</div>`).join('')}</div>`;
+  const kpiRow = (items) => `<div class="kpis${items.length === 3 ? ' three' : items.length === 2 ? ' two' : ''}">${items.map(([l, v, s, accent]) => `<div class="kpi${accent ? ' accent' : ''}"><small>${l}</small><b class="tnum">${v}</b>${s ? `<span>${s}</span>` : ''}</div>`).join('')}</div>`;
   const TONE = { Pending: 'Pending', Approved: 'Ordered', Credited: 'Paid', Rejected: 'Declined', Draft: 'Draft', Applied: 'Paid', Void: 'Declined',
     Planned: 'Draft', 'In transit': 'In transit', Completed: 'Paid', Cancelled: 'Declined', Scheduled: 'Draft', 'Out for delivery': 'In transit', Delivered: 'Paid', Failed: 'Overdue',
     Available: 'Paid', 'On route': 'In transit', 'Off duty': 'Draft', Active: 'Paid', 'On leave': 'Pending', Exited: 'Declined',
@@ -1943,9 +1949,9 @@
     const seg = `<div class="filter-panel"><nav class="seg tabbar so-cats" aria-label="Sales order category">${opts.map(([k, l]) => `<a href="#/salesorders${k === 'all' ? '' : '/' + k}" class="${k === sel[0] ? 'on' : ''}" ${k === sel[0] ? 'aria-current="page"' : ''}>${esc(k === 'all' ? 'All orders' : l)}<span class="n tnum">${salesCategoryRows(k).length}</span></a>`).join('')}</nav></div>`;
     tablePage({ key: 'so-' + sel[0], title: label ? `${label} sales orders` : 'Sales orders', col: 'sales_orders', rows, addLabel: 'New sales order',
       extraTop: tradeIntro(label ? `Customer orders for ${label.toLowerCase()}. New orders added here are filed under ${label}.` : 'Track customer orders by category: aluminium materials, accessories, boards, wrought iron and electrical items.', [['quotations', 'Quotations'], ['packages', 'Packages'], ['invoices', 'Invoices']]) +
-        kpiRow([[label ? 'Orders' : 'All orders', rows.length], ['To fulfil', rows.filter((r) => ['Confirmed', 'Packed'].includes(r.status)).length], ['Open order value', moneyShort(sum(rows.filter((r) => !['Cancelled', 'Completed'].includes(r.status)), GT_SALES.total))]]) + seg,
+        kpiRow([[label ? 'Orders' : 'All orders', rows.length], ['To fulfil', rows.filter((r) => ['Confirmed', 'Packed'].includes(r.status)).length]]) + seg,
       columns: [refColumn, dateColumn, { label: 'Customer', get: (r) => nm('clients', r.clientId, clientLabel) }, ...(GT.can('read','packages')?[stockActionColumn(false)]:[]), ...(label ? [] : [{ label: 'Category', get: orderCategory }]), { label: 'Items', get: r => GT_SALES.lines(r).map(l => l.desc).join(' / ') }, { label: 'Quantities', get: GT_SALES.quantities },
-        { label: 'Order value', r: true, get: (r) => money(GT_SALES.total(r)) }, ...(GT.can('read','packages')?[outstandingColumn(false)]:[]), statusColumn,
+        ...(GT.can('read','packages')?[outstandingColumn(false)]:[]), statusColumn,
         ...(GT.can('write','invoices')?[{label:'Invoice',html:true,get:r=>{
           const inv=db.all('invoices').find(i=>i.salesOrderId===r.id);
           if(inv)return `<a class="link" data-stop href="#/invoices/${esc(inv.id)}">${esc(inv.number)}</a>`;
@@ -1962,7 +1968,7 @@
     const record = { ...(purchase ? {ref:nextRef('procurement','PO-'),date:today(),status:'Sourcing',...(STOCK_CATEGORIES.some(([, l]) => l === poCat) ? {category:poCat} : {})} : DEF.sales_orders()), ...rec };
     if (!record.category && rec.id) { const c = orderCategory(rec); if (c !== 'Uncategorised') record.category = c; }
     const headers = purchase ? [tradeRef,tradeDate,tradeSelect('vendorId','Supplier','vendors',v=>v.name,true),tradeStatus(['Sourcing','Ordered','In transit','Delivered','Cancelled']),{name:'category',label:'Primary category',type:'select',required:true,options:[['','Choose a category'],...STOCK_CATEGORIES.map(([,l])=>l)]},tradeSelect('clientId','Customer (optional)','clients',clientLabel),tradeNotes] : [tradeRef, tradeDate, tradeSelect('clientId', 'Customer', 'clients', clientLabel, true), tradeStatus(['Draft', 'Confirmed', 'Packed', 'Shipped', 'Completed', 'Cancelled']), { name: 'category', label: 'Category', type: 'select', required: true, options: [['', 'Choose a category'], ...STOCK_CATEGORIES.map(([, l]) => l)] }, { name: 'expected', label: 'Expected dispatch', type: 'date' }, tradeNotes];
-    const m = modal(purchase ? (rec.id ? 'Purchase order' : 'New purchase order') : rec.id ? 'Sales order' : 'New sales order', `<form class="sales-order-form" novalidate><fieldset ${writable ? '' : 'disabled'}><div class="sale-header-fields">${headers.map(f => field(f, record[f.name])).join('')}</div><p class="page-sub">${purchase ? 'Use the stock unit and cost for each item. Saving does not change stock: when the goods arrive, press Post to stock.' : 'Add all items for one customer. Saving does not change stock: when the goods leave, press Dispatch stock.'}</p><div data-sale-lines></div><button type="button" class="ghost" data-sale-add>Add another item</button></fieldset><div class="sale-total"><span>Order total</span><b data-sale-total class="tnum"></b></div><p class="auth-err" data-sale-error role="alert"></p><div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button>${writable ? '<button type="submit" class="pill-btn solid">Save sale</button>' : ''}</div></form>`, { wide: true });
+    const m = modal(purchase ? (rec.id ? 'Purchase order' : 'New purchase order') : rec.id ? 'Sales order' : 'New sales order', `<form class="sales-order-form" novalidate><fieldset ${writable ? '' : 'disabled'}><div class="sale-header-fields">${headers.map(f => field(f, record[f.name])).join('')}</div><p class="page-sub">${purchase ? 'Each line is priced by weight: tons × price per ton. Tons fill in from the item’s weight; type them if the item has none. Saving does not change stock: when the goods arrive, press Post to stock.' : 'Add all items for one customer. Saving does not change stock: when the goods leave, press Dispatch stock.'}</p><div data-sale-lines></div><button type="button" class="ghost" data-sale-add>Add another item</button></fieldset>${purchase ? '<div class="sale-total"><span>Order total</span><b data-sale-total class="tnum"></b></div>' : ''}<p class="auth-err" data-sale-error role="alert"></p><div class="modal-foot"><button type="button" class="ghost" data-close>Cancel</button>${writable ? '<button type="submit" class="pill-btn solid">Save sale</button>' : ''}</div></form>`, { wide: true });
     const form = $('form', m), container = $('[data-sale-lines]', m), error = $('[data-sale-error]', m);
     if (purchase && writable) $('[type=submit]',m).textContent='Save purchase order';
     if (rec.id && canPostStock(purchase) && GT.can('read', purchase ? 'purchase_receives' : 'packages') && ['ready', 'notyet'].includes(orderStockState(rec, purchase).kind)) {
@@ -1973,23 +1979,40 @@
     // catalogue items offered in each line: the chosen category's items (plus an item already on the line)
     const lineOptions = (current) => { const cat = form.elements.category.value;
       return [['', 'Custom item / description'], ...catalogue.filter(i => i.id === current || (i.active !== false)).sort((a,b)=>Number(itemGroup(b)===cat)-Number(itemGroup(a)===cat)).map(i => [i.id, `${i.code} - ${itemTitle(i)} / ${itemGroup(i)}`])]; };
-    const read = () => [...container.children].map(row => ({ id: row.dataset.lineId, itemId: $('[name=lineItemId]', row).value, desc: $('[name=lineDesc]', row).value, qty: Number($('[name=lineQty]', row).value), unit: $('[name=lineUnit]', row).value, rate: Number($('[name=lineRate]', row).value) }));
+    const read = () => [...container.children].map(row => ({ id: row.dataset.lineId, itemId: $('[name=lineItemId]', row).value, desc: $('[name=lineDesc]', row).value, qty: Number($('[name=lineQty]', row).value), unit: $('[name=lineUnit]', row).value, rate: Number($('[name=lineRate]', row).value),
+      ...(purchase ? weighed(row) : {}) }));
+    // purchases use tons x price per ton only; an older saved cost survives just while both boxes are left empty
+    const weighed = (row) => { const tons = $('[name=lineTons]', row).value, pricePerTon = $('[name=linePerTon]', row).value;
+      return { tons, pricePerTon, rate: tons || pricePerTon ? 0 : Number($('[name=lineRate]', row).value) }; };
     const update = () => {
       const lines = read();
-      [...container.children].forEach((row, i) => { $('[data-line-number]', row).textContent = `Item ${i + 1}`; $('[data-line-amount]', row).textContent = money(lines[i].qty * lines[i].rate); });
-      $('[data-sale-total]', m).textContent = money(lines.reduce((s, l) => s + l.qty * l.rate, 0));
+      [...container.children].forEach((row, i) => { $('[data-line-number]', row).textContent = `Item ${i + 1}`; if (purchase) $('[data-line-amount]', row).textContent = GT_SALES.amount(lines[i]) ? money(GT_SALES.amount(lines[i])) : '-'; });
+      if (purchase) $('[data-sale-total]', m).textContent = [tonsText([{ items: lines }])].filter((t) => t !== '-').map((t) => `${t} tons · `).join('') + money(sum(lines, GT_SALES.amount));
     };
+    // purchases: tons follow the quantity whenever the weight of one unit is known
+    const eachTon = (row) => GT_SALES.tonsPerUnit($('[name=lineUnit]', row).value, catalogue.find(i => i.id === $('[name=lineItemId]', row).value));
+    const fillTons = (row) => { const each = eachTon(row), qty = Number($('[name=lineQty]', row).value); if (each) $('[name=lineTons]', row).value = qty > 0 ? Number((qty * each).toFixed(6)) : ''; };
     function append(line = {}) {
       const row = document.createElement('fieldset'); row.className = 'sale-item'; row.dataset.lineId = line.id || GT.uid('li'); row.disabled = dispatched;
-      row.innerHTML = `<div class="sale-item-title"><b data-line-number></b><button type="button" class="ghost danger" data-line-remove>Remove item</button></div>${field({ name: 'lineItemId', label: 'Catalogue item', type: 'select', options: lineOptions(line.itemId) }, line.itemId)}${field({ name: 'lineDesc', label: 'Description', required: true }, line.desc)}<div class="sale-line-fields">${field({ name: 'lineQty', label: 'Quantity', type: 'number', min: 0.000001, step: 'any', required: true }, line.qty ?? 1)}${field({ name: 'lineUnit', label: 'Unit', type: 'select', options: GT_SALES.units }, line.unit || 'pc')}${field({ name: 'lineRate', label: purchase ? 'Unit cost' : 'Unit price', type: 'number', min: 0, step: 'any', required: true }, line.rate ?? 0)}</div><div class="sale-line-amount">Line total <b data-line-amount class="tnum"></b></div>`;
+      row.innerHTML = `<div class="sale-item-title"><b data-line-number></b><button type="button" class="ghost danger" data-line-remove>Remove item</button></div>${field({ name: 'lineItemId', label: 'Catalogue item', type: 'select', options: lineOptions(line.itemId) }, line.itemId)}${field({ name: 'lineDesc', label: 'Description', required: true }, line.desc)}<div class="sale-line-fields two">${field({ name: 'lineQty', label: 'Quantity', type: 'number', min: 0.000001, step: 'any', required: true }, line.qty ?? 1)}${field({ name: 'lineUnit', label: 'Unit', type: 'select', options: GT_SALES.units }, line.unit || 'pc')}${purchase ? field({ name: 'lineTons', label: 'Tons', type: 'number', min: 0, step: 'any' }, line.tons) + field({ name: 'linePerTon', label: 'Price per ton (₦)', type: 'number', min: 0, step: 'any' }, line.pricePerTon) : ''}</div><input type="hidden" name="lineRate" value="${esc(line.rate ?? 0)}">${purchase ? '<div class="sale-line-amount">Line total <b data-line-amount class="tnum"></b></div>' : ''}`;
       container.append(row);
+      if (purchase) {
+        // orders saved before tonnage pricing: same cost, shown per ton
+        if (line.tons == null) { fillTons(row); const each = eachTon(row); if (each && Number(line.rate) > 0) $('[name=linePerTon]', row).value = Number((line.rate / each).toFixed(2)); }
+        $('[name=lineQty]', row).addEventListener('input', () => fillTons(row));
+        $('[name=lineUnit]', row).addEventListener('change', () => { fillTons(row); update(); });
+      }
       $('[name=lineItemId]', row).addEventListener('change', e => {
         const item = catalogue.find(i => i.id === e.target.value); if (!item) return;
         // no category chosen yet: take it from the item, so the order can be saved
         const catSel = form.elements.category;
         if (!catSel.value) { catSel.value = itemGroup(item); catSel.dispatchEvent(new Event('change', { bubbles: true })); }
         $('[name=lineDesc]', row).value = `${item.code} - ${itemTitle(item)}`;
-        $('[name=lineUnit]', row).value = item.unit || 'pc'; $('[name=lineRate]', row).value = (purchase ? item.purchaseCost : item.price) ?? 0;
+        $('[name=lineUnit]', row).value = item.unit || 'pc'; $('[name=lineRate]', row).value = purchase ? 0 : item.price ?? 0;
+        if (purchase) {
+          $('[name=lineTons]', row).value = ''; fillTons(row); const each = eachTon(row);
+          $('[name=linePerTon]', row).value = each && item.purchaseCost > 0 ? Number((item.purchaseCost / each).toFixed(2)) : '';
+        }
         if (window.GTSelect) GTSelect.refresh($('[name=lineUnit]', row)); update();
       });
       $('[data-line-remove]', row).addEventListener('click', () => { row.remove(); update(); });
@@ -2477,6 +2500,7 @@
       const doc={...blankDoc('invoices'),status:'Draft',salesOrderId:order.id,clientId:order.clientId,
         items:GT_SALES.lines(order).map(l=>({...l,desc:l.desc+' ('+l.unit+')'}))};
       ED={kind:'invoices',doc,dirty:true,saved:false,url:'#/invoices/new'};
+      if(doc.items.some(l=>!(Number(l.rate)>0)))toast('Some items have no selling price. Enter it on the invoice.');
       location.hash=ED.url;return true;
     }
     const orderStock = e.target.closest('[data-orderstock]');

@@ -23,3 +23,15 @@ test('sales reject missing items, duplicate references, wrong units and invalid 
   assert.throws(()=>S.validate([{...line,rate:Infinity}]));
   assert.throws(()=>S.validate([{...line,itemId:'it_a'}],[{id:'it_a',unit:'sheet'}]),/unit/);
 });
+test('purchase lines are priced by tons and keep a cost per stock unit for receiving', () => {
+  const profile = { id:'it_p',unit:'pc',weight:8 };
+  assert.equal(S.tonsPerUnit('pc',profile),0.008);
+  assert.equal(S.tonsPerUnit('pc',{ unit:'pc',pcsPerTon:125 }),0.008);
+  assert.equal(S.tonsPerUnit('pc',{ unit:'pc' }),null);
+  assert.equal(S.tonsPerUnit('ton'),1);
+  const [line] = S.validate([{ id:'a',itemId:'it_p',desc:'Profile',qty:250,unit:'pc',rate:0,tons:'2',pricePerTon:'3000000' }],[profile]);
+  assert.equal(line.rate,24000);
+  assert.equal(S.total({ items:[line] }),6000000);
+  assert.deepEqual(S.tonnage({ items:[line,{ id:'b',desc:'Key',qty:5,unit:'pc',rate:0 }] },[profile]),{ tons:2,missing:1 });
+  assert.throws(()=>S.validate([{ id:'a',desc:'Profile',qty:1,unit:'pc',rate:0,tons:'',pricePerTon:'100' }]),/tons/);
+});

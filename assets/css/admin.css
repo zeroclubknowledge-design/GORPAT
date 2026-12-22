@@ -1127,3 +1127,7 @@ a.category-card { color: inherit; text-decoration: none; }
 .head-tools .ghost:hover { border-color: #c9ced8; }
 @media (prefers-reduced-motion: reduce) { .seg button, .seg a, .chips button, .search { transition: none; } }
 @media (max-width: 760px) { .toolbar > label { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; } .toolbar > label select, .toolbar > label .gs-trigger { min-width: 0; width: 100%; } }
+/* order lines: quantity + unit (sales), plus tons + price per ton (purchases) */
+.sale-line-fields.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sale-line-fields.two > .fld:last-child { grid-column: auto; }
+.kpis.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
