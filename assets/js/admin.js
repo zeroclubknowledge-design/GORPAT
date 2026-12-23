@@ -86,6 +86,7 @@
     if (all) modalParents.length = 0;
     const parent = modalParents.pop();
     if (parent) { modalEl.replaceChildren(parent); modalEl.hidden = false; return; }
+    if (window.GT_MOTION && !modalEl.hidden) GT_MOTION.leave(modalEl);
     modalEl.hidden = true; modalEl.innerHTML = '';
   }
   modalEl.addEventListener('mousedown', (e) => { if (e.target === modalEl) closeModal(); });
@@ -255,6 +256,7 @@
     window.scrollTo(0, 0);
     if ((page === 'invoices' || page === 'quotations') && id) return editor(page, id);
     (PAGES[page] || PAGES.overview)();
+    if (window.GT_MOTION) GT_MOTION.page(main, parts.slice(0, 3).join('/'));
   }
   function renderWorkspaceBar(page) {
     let bar = $('#workspaceBar');

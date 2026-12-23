@@ -4,16 +4,28 @@
 
   // mobile menu
   const toggle = $('.menu-toggle'), pill = $('.navpill');
-  toggle.addEventListener('click', () => { const o = pill.classList.toggle('open'); toggle.setAttribute('aria-expanded', o); });
-  pill.addEventListener('click', (e) => { if (e.target.tagName === 'A') { pill.classList.remove('open'); toggle.setAttribute('aria-expanded', false); } });
+  toggle.addEventListener('click', () => { const o = pill.classList.toggle('open'); toggle.setAttribute('aria-expanded', o); toggle.setAttribute('aria-label', o ? 'Close menu' : 'Open menu'); });
+  pill.addEventListener('click', (e) => { if (e.target.tagName === 'A') { pill.classList.remove('open'); toggle.setAttribute('aria-expanded', false); toggle.setAttribute('aria-label', 'Open menu'); } });
 
   // hero image fallback
   const hero = $('.hero-bg');
   hero.addEventListener('error', () => hero.remove());
 
-  // reveal on scroll
-  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
-  document.querySelectorAll('.split, .spec, .cond, .ind, .panel').forEach((el, i) => { el.classList.add('reveal'); el.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(el); });
+  // the menu steps aside while reading down the page and returns on the way up
+  const bar = $('.topbar'); let lastY = scrollY;
+  addEventListener('scroll', () => {
+    const y = scrollY; if (Math.abs(y - lastY) < 8) return;
+    bar.classList.toggle('away', y > lastY && y > 400 && !pill.classList.contains('open') && !bar.contains(document.activeElement)); lastY = y;
+  }, { passive: true });
+  bar.addEventListener('focusin', () => bar.classList.remove('away'));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pill.classList.contains('open')) { toggle.click(); toggle.focus(); } });
+
+  // "Get a price" on a category fills that category in the request form
+  document.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-category]'); if (!go) return;
+    const sel = $('#quoteForm').elements.category; sel.value = go.dataset.category;
+    sel.dispatchEvent(new Event('change', { bubbles: true })); if (window.GTSelect) GTSelect.refresh(sel);
+  });
 
   // quantity stepper
   document.querySelectorAll('.stepper').forEach((st) => {

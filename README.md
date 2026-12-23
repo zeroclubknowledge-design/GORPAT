@@ -158,3 +158,10 @@ The admin sign-in screen has an animated brand backdrop built in CSS (no downloa
 1. Export a short seamless loop (8–12 s), MP4 (H.264), 1920×1080, ideally under 4 MB, no audio.
 2. Put it in the repo as `assets/video/signin.mp4`.
 3. In `assets/js/config.js` set `signinVideo: 'assets/video/signin.mp4'`, then push.
+
+## Motion and 3D
+
+- Libraries live in `assets/vendor/` (versions and licences in its README): GSAP, Lenis, Swiper, Three.js. There is no build step.
+- Website: `assets/js/motion.js` runs the animations; `assets/js/container3d.js` is the 3D container, loaded only near its section and skipped on 2G, data-saver, low-memory or non-WebGL devices, which keep the drawn container.
+- Admin: `assets/js/admin-motion.js` (figures count up once per page, chart bars grow, windows close softly).
+- Visitors who ask their device for reduced motion get still pages.
