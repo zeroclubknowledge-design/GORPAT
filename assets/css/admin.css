@@ -1155,3 +1155,12 @@ button.ec-chip:hover { border-color: var(--orange); }
 .seg button:active, .chips button:active { transform: scale(.96); }
 .ec-chip:active, .wb-cat-main:active, .category-card:active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) { .seg button, .chips button, .ec-chip, .wb-cat-main, .category-card { transition: none; } }
+
+/* ---------- ICONS (Solar line-duotone) ---------- */
+svg.i [stroke-width="1.5"] { stroke-width: 1.8; }
+svg.i [opacity=".5"] { opacity: .6; }
+svg.i.go { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; }
+.modal h3 button { display: grid; place-items: center; }
+.modal h3 button svg { width: 18px; height: 18px; }
+.side-site { gap: 8px; }
+.side-site svg.i { width: 18px; height: 18px; }

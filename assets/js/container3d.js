@@ -3,9 +3,9 @@
 import * as THREE from '../vendor/three.module.min.js';
 
 const L = 6, H = 2.5, D = 2.4;
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
+export const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const ease = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
-const span = (p, a, b) => ease((p - a) / (b - a));
+export const span = (p, a, b) => ease((p - a) / (b - a));
 
 // trapezoid corrugated sheet in the x/y plane, facing +z
 function corrugated(w, h, pitch = .3, depth = .075) {
@@ -23,7 +23,7 @@ function corrugated(w, h, pitch = .3, depth = .075) {
   return g;
 }
 
-function canvasTexture(w, h, draw) {
+export function canvasTexture(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
@@ -32,7 +32,7 @@ function canvasTexture(w, h, draw) {
 const loadImage = (src) => new Promise((ok, no) => { const i = new Image(); i.width = 512; i.height = 507; i.onload = () => ok(i); i.onerror = no; i.src = src; });
 
 // soft studio light for the metal to reflect
-function studio(renderer) {
+export function studio(renderer) {
   const s = new THREE.Scene(), box = new THREE.BoxGeometry();
   const add = (c, i, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.scale.set(sx, sy, sz); m.position.set(x, y, z); s.add(m); };
   add('#77787a', 1, 30, 30, 30, 0, 0, 0);

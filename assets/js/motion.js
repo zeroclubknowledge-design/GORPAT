@@ -7,7 +7,7 @@
 
   /* ---- phones: card grids become swipe carousels ---- */
   const phone = matchMedia('(max-width: 600px)');
-  let swipers = [], loading = null;
+  let swipers = [], loading = null, onSlide = null;
   const loadSwiper = () => loading || (loading = new Promise((ok, no) => {
     const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'assets/vendor/swiper-bundle.min.css'; document.head.prepend(css);
     const s = document.createElement('script'); s.src = 'assets/vendor/swiper-bundle.min.js'; s.onload = ok; s.onerror = no; document.body.append(s);
@@ -21,6 +21,7 @@
       return new Swiper(rail, { wrapperClass: 'rail-track', slideClass: 'rail-item', slidesPerView: 1.14, spaceBetween: 12, speed: calm ? 0 : 420, watchOverflow: true,
         pagination: { el: $('.rail-dots', rail), clickable: true }, keyboard: { enabled: true, onlyInViewport: true }, a11y: { containerMessage: rail.dataset.label } });
     });
+    swipers[0].on('slideChange', () => onSlide && onSlide());
     if (window.ScrollTrigger) ScrollTrigger.refresh();
   }
   phone.addEventListener('change', carousels); carousels();
@@ -66,16 +67,33 @@
   gsap.fromTo('.ind-list li', { opacity: .32 }, { opacity: 1, ease: 'none', stagger: .5, scrollTrigger: { trigger: '.ind-list', start: 'top 82%', end: 'bottom 58%', scrub: .4 } });
 
   /* ---- the 3D container ---- */
-  const stage = $('#about .crate-stage');
   const webgl = () => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch (_) { return false; } };
-  if (stage && !slowNet && (navigator.deviceMemory || 8) >= 4 && webgl()) {
+  const stage = $('#about .crate-stage'), able = !slowNet && (navigator.deviceMemory || 8) >= 4 && webgl();
+  if (stage && able) {
     ScrollTrigger.create({ trigger: stage, start: 'top 170%', once: true, onEnter: async () => {
       try {
-        const { mount } = await import('./container3d.js?v=1');
+        const { mount } = await import('./container3d.js?v=2');
         const box = await mount(stage, { markUrl: 'assets/mark-white.svg', still: $('.quote .crate-stage') });
         const st = ScrollTrigger.create({ trigger: stage, start: 'top 72%', end: 'bottom 45%', onUpdate: (s) => box.progress(s.progress) });
         box.progress(st.progress);
       } catch (err) { stage.classList.remove('is-3d'); console.warn('3D container not shown:', err); }   // the drawn container stays
+    } });
+  }
+  /* ---- a 3D story per product group: follows the scroll, or plays on the card in front on phones ---- */
+  const stages = $$('.p3d');
+  if (stages.length && able) {
+    ScrollTrigger.create({ trigger: '#procurement', start: 'top 160%', once: true, onEnter: async () => {
+      try {
+        const { mount } = await import('./products3d.js?v=1');
+        const show = mount(stages);
+        stages.forEach((el, i) => {
+          const go = (st) => { if (!phone.matches) show.progress(i, st.progress); };
+          go(ScrollTrigger.create({ trigger: el, start: 'top 88%', end: 'top 14%', onUpdate: go, onRefresh: go }));
+        });
+        let near = false;
+        onSlide = () => { if (phone.matches && near) show.play(swipers[0] ? swipers[0].activeIndex : 0); };
+        ScrollTrigger.create({ trigger: '#procurement .rail', start: 'top 75%', end: 'bottom 20%', onToggle: (st) => { near = st.isActive; onSlide(); } });   // can fire while being created
+      } catch (err) { stages.forEach((el) => el.classList.remove('is-3d')); console.warn('3D products not shown:', err); }   // the line drawings stay
     } });
   }
   addEventListener('load', () => ScrollTrigger.refresh());

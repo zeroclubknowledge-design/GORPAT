@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://images.unsplash.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; connect-src https://zzvcsophxyjmycvzfiof.supabase.co; base-uri 'self'; form-action 'self'">
   <title>Gorpat Trading Limited — Trading and Procurement Services</title>
-  <meta name="description" content="Gorpat Trading Limited sources, buys and delivers industrial, oil & gas, medical, construction and office supplies across Nigeria, with a liaison office in the USA.">
+  <meta name="description" content="Gorpat Trading Limited supplies aluminium profiles, accessories, cladding and partition boards, wall panels, wrought iron and electrical items across Nigeria, with a liaison office in the USA.">
   <link rel="icon" href="assets/mark.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/site.css?v=11">
-  <link rel="stylesheet" href="assets/css/gselect.css?v=5">
+  <link rel="stylesheet" href="assets/css/site.css?v=13">
+  <link rel="stylesheet" href="assets/css/gselect.css?v=6">
 </head>
 <body>
 <div class="frame">
@@ -27,7 +27,7 @@
     </div>
     <div class="nav-cta">
       <a class="btn-light" href="#quote">Request a quotation</a>
-      <a class="btn-square" href="#quote" aria-label="Request a quotation"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></a>
+      <a class="btn-square" href="#quote" aria-label="Request a quotation"><svg viewBox="0 0 24 24"><g transform="translate(12 12) scale(2.3) translate(-12 -12)"><g fill="none" stroke="currentColor" stroke-width="0.783"><path stroke-linecap="round" d="M15 12h-3m0 0H9m3 0V9m0 3v3"/></g></g></svg></a>
       <button class="btn-square menu-toggle" aria-label="Open menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path class="mt-a" d="M4 8h16"/><path class="mt-b" d="M4 16h16"/></svg></button>
     </div>
   </nav>
@@ -41,7 +41,7 @@
     <div class="hero-cards">
       <a class="hcard" href="#procurement"><span>Wide range<br>of supplies</span></a>
       <a class="hcard" href="#about"><span>Nigeria &amp; USA<br>sourcing</span></a>
-      <a class="hcard hcard-accent" href="#quote"><span>Request a<br>quotation</span><i class="arrow"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg></i></a>
+      <a class="hcard hcard-accent" href="#quote"><span>Request a<br>quotation</span><i class="arrow"><svg viewBox="0 0 24 24"><g fill="none"><path fill="currentColor" d="M5.47 17.47a.75.75 0 1 0 1.06 1.06zm1.06 1.06l12-12l-1.06-1.06l-12 12z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 6h9v9"/></g></svg></i></a>
     </div>
   </header>
 
@@ -49,11 +49,11 @@
   <section class="split" id="about">
     <div class="split-copy">
       <h2>What we<br>procure</h2>
-      <p>Gorpat Trading Limited is a Port Harcourt trading and procurement company. We find the right product, negotiate with verified suppliers, and deliver to your site, with paperwork you can audit.</p>
-      <p>Our USA liaison office in Illinois buys directly from American manufacturers and distributors, so equipment that is hard to find locally reaches you without middlemen.</p>
+      <p>Gorpat Trading Limited is a Port Harcourt trading and procurement company. We supply aluminium, accessories, cladding and partition boards, wall panels, wrought iron and electrical items. We find the right product, negotiate with verified suppliers, and deliver to your site, with paperwork you can audit.</p>
+      <p>Our USA liaison office in Illinois buys directly from American manufacturers and distributors, so products that are hard to find locally reach you without middlemen.</p>
       <div class="btn-row">
         <a class="btn-light" href="#quote">Request a quotation</a>
-        <a class="btn-square light" href="#quote" aria-label="Request a quotation"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></a>
+        <a class="btn-square light" href="#quote" aria-label="Request a quotation"><svg viewBox="0 0 24 24"><g transform="translate(12 12) scale(2.3) translate(-12 -12)"><g fill="none" stroke="currentColor" stroke-width="0.783"><path stroke-linecap="round" d="M15 12h-3m0 0H9m3 0V9m0 3v3"/></g></g></svg></a>
       </div>
     </div>
     <div class="crate-stage" aria-hidden="true">
@@ -69,57 +69,69 @@
     </div>
   </section>
 
-  <!-- PROCUREMENT CATEGORIES (reference "Dimensions") -->
+  <!-- PROCUREMENT: the six product groups in the inventory (admin STOCK_CATEGORIES); each .p3d stage is drawn by products3d.js -->
   <section class="block" id="procurement">
     <h2 class="block-title">Procurement</h2>
-    <div class="rail" data-label="Procurement categories"><div class="spec-grid rail-track">
-      <article class="spec rail-item">
-        <header><h3>Oil &amp; gas materials</h3></header>
-        <small>Upstream and downstream</small>
-        <ul><li>Valves, flanges, gaskets</li><li>Line pipe and fittings</li><li>PPE and safety gear</li></ul>
-        <p class="spec-note">Sourced to API / ANSI specification</p>
-        <svg class="spec-art" viewBox="0 0 120 80"><g><rect x="8" y="34" width="70" height="16"/><rect x="78" y="28" width="10" height="28"/><rect x="88" y="34" width="26" height="16"/><path d="M40 34V18M30 18h20M34 14h12"/><path d="M14 34v16M22 34v16M62 34v16M70 34v16"/></g></svg>
-        <a class="spec-go" href="#quote" data-category="Oil &amp; gas materials">Get a price<span class="sr"> for Oil &amp; gas materials</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    <div class="rail" data-label="Products we supply"><div class="prod-grid rail-track">
+      <article class="prod prod-aluminium rail-item">
+        <div class="p3d" data-product="aluminium" aria-hidden="true"><svg class="spec-art" viewBox="0 0 120 80"><g><path d="M12 14h96v52H12zM18 20h84v40H18zM60 20v40M66 26h30v28H66zM24 26h30v28H24z"/></g></svg></div>
+        <div class="prod-copy">
+          <h3>Aluminium materials</h3>
+          <p class="prod-sub">Profiles for windows, doors and nets</p>
+          <ul><li>Rails, lock stiles and interlocks</li><li>Infill, covers, channels and dividers</li><li>Net and mosquito profiles</li></ul>
+          <p class="spec-note">Priced by the ton</p>
+          <a class="spec-go" href="#quote" data-category="Aluminium materials">Get a price<span class="sr"> for Aluminium materials</span><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path fill="currentColor" d="M4 11.25a.75.75 0 0 0 0 1.5zm0 1.5h16v-1.5H4z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m14 6l6 6l-6 6"/></g></svg></a>
+        </div>
       </article>
-      <article class="spec rail-item">
-        <header><h3>Industrial equipment</h3></header>
-        <small>Plant, power and processing</small>
-        <ul><li>Generators and compressors</li><li>Pumps and motors</li><li>Agro-processing machines</li></ul>
-        <p class="spec-note">New and certified equipment</p>
-        <svg class="spec-art" viewBox="0 0 120 80"><g><circle cx="44" cy="40" r="22"/><circle cx="44" cy="40" r="8"/><path d="M44 12v8M44 60v8M16 40h8M64 40h8M24 20l6 6M58 54l6 6M24 60l6-6M58 26l6-6"/><rect x="78" y="22" width="34" height="40"/><path d="M84 30h22M84 38h22M84 46h22M84 54h22"/></g></svg>
-        <a class="spec-go" href="#quote" data-category="Industrial equipment">Get a price<span class="sr"> for Industrial equipment</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <article class="prod prod-accessories rail-item">
+        <div class="p3d" data-product="accessories" aria-hidden="true"><svg class="spec-art" viewBox="0 0 120 80"><g><rect x="46" y="10" width="18" height="60" rx="6"/><path d="M55 28h40"/><circle cx="55" cy="28" r="5"/><circle cx="55" cy="50" r="4"/><path d="M55 50v7"/></g></svg></div>
+        <div class="prod-copy">
+          <h3>Accessories</h3>
+          <p class="prod-sub">Fittings for doors, windows and glass</p>
+          <ul><li>Handles, hinges, keys and locks</li><li>Rollers, screws, brushes and rubbers</li><li>Handrail and glass fittings</li></ul>
+          <p class="spec-note">More than 200 items listed</p>
+          <a class="spec-go" href="#quote" data-category="Accessories">Get a price<span class="sr"> for Accessories</span><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path fill="currentColor" d="M4 11.25a.75.75 0 0 0 0 1.5zm0 1.5h16v-1.5H4z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m14 6l6 6l-6 6"/></g></svg></a>
+        </div>
       </article>
-      <article class="spec rail-item">
-        <header><h3>Building materials</h3></header>
-        <small>Construction and civil works</small>
-        <ul><li>Reinforcement steel and cement</li><li>Roofing and finishing</li><li>Electrical and plumbing</li></ul>
-        <p class="spec-note">Delivered to site</p>
-        <svg class="spec-art" viewBox="0 0 120 80"><g><rect x="10" y="50" width="30" height="14"/><rect x="40" y="50" width="30" height="14"/><rect x="25" y="36" width="30" height="14"/><rect x="55" y="36" width="30" height="14"/><rect x="40" y="22" width="30" height="14"/><path d="M90 64V16l20 10v38z"/></g></svg>
-        <a class="spec-go" href="#quote" data-category="Building materials">Get a price<span class="sr"> for Building materials</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <article class="prod prod-boards rail-item">
+        <div class="p3d" data-product="boards" aria-hidden="true"><svg class="spec-art" viewBox="0 0 120 80"><g><path d="M44 16h28v50H44zM40 18 16 24l12 46 16-4M76 18l24 6-12 46-16-4"/></g></svg></div>
+        <div class="prod-copy">
+          <h3>Cladding / partition boards</h3>
+          <p class="prod-sub">Tinong, Rong Tai and Ella</p>
+          <ul><li>Normal, mirror and brushed colours</li><li>Formica and special finishes</li><li>Partition boards</li></ul>
+          <p class="spec-note">129 colours on the Ella and Tinong charts</p>
+          <a class="spec-go" href="#quote" data-category="Cladding / partition boards">Get a price<span class="sr"> for Cladding / partition boards</span><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path fill="currentColor" d="M4 11.25a.75.75 0 0 0 0 1.5zm0 1.5h16v-1.5H4z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m14 6l6 6l-6 6"/></g></svg></a>
+        </div>
       </article>
-      <article class="spec rail-item">
-        <header><h3>Medical supplies</h3></header>
-        <small>Hospitals and clinics</small>
-        <ul><li>Diagnostic equipment</li><li>Consumables and PPE</li><li>Hospital furniture</li></ul>
-        <p class="spec-note">From licensed distributors</p>
-        <svg class="spec-art" viewBox="0 0 120 80"><g><rect x="10" y="20" width="56" height="44" rx="3"/><path d="M38 30v24M26 42h24"/><path d="M78 62V30h30v32M74 62h38M86 30v-8h14v8"/></g></svg>
-        <a class="spec-go" href="#quote" data-category="Medical supplies">Get a price<span class="sr"> for Medical supplies</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <article class="prod prod-panels rail-item">
+        <div class="p3d" data-product="panels" aria-hidden="true"><svg class="spec-art" viewBox="0 0 120 80"><g><path d="M14 12h92v56H14zM26 12v56M38 12v56M50 12v56M62 12v56M74 12v56M86 12v56M98 12v56"/></g></svg></div>
+        <div class="prod-copy">
+          <h3>Wall decorative boards &amp; panels</h3>
+          <p class="prod-sub">Finishes for interior walls</p>
+          <ul><li>Decorative wall boards</li><li>Wall panels</li></ul>
+          <p class="spec-note">Supplied by the sheet or piece</p>
+          <a class="spec-go" href="#quote" data-category="Wall decorative boards &amp; panels">Get a price<span class="sr"> for Wall decorative boards &amp; panels</span><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path fill="currentColor" d="M4 11.25a.75.75 0 0 0 0 1.5zm0 1.5h16v-1.5H4z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m14 6l6 6l-6 6"/></g></svg></a>
+        </div>
       </article>
-      <article class="spec rail-item">
-        <header><h3>IT &amp; office</h3></header>
-        <small>Corporate and government</small>
-        <ul><li>Laptops, servers, networking</li><li>Printers and accessories</li><li>Office furniture</li></ul>
-        <p class="spec-note">Including US-sourced hardware</p>
-        <svg class="spec-art" viewBox="0 0 120 80"><g><rect x="20" y="14" width="64" height="40" rx="2"/><path d="M10 62h84l-6-8H16z"/><rect x="94" y="22" width="18" height="40" rx="2"/><path d="M98 30h10M98 36h10"/></g></svg>
-        <a class="spec-go" href="#quote" data-category="IT &amp; office">Get a price<span class="sr"> for IT &amp; office</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <article class="prod prod-iron rail-item">
+        <div class="p3d" data-product="iron" aria-hidden="true"><svg class="spec-art" viewBox="0 0 120 80"><g><path d="M16 72V16M104 72V16M16 66h88M16 44h88M16 26q44-22 88 0M30 66V22M45 66V17M60 72V15M75 66V17M90 66V22"/></g></svg></div>
+        <div class="prod-copy">
+          <h3>Wrought iron</h3>
+          <p class="prod-sub">For gates, railings and grilles</p>
+          <ul><li>Sections in different sizes</li><li>Decorative ironwork</li></ul>
+          <p class="spec-note">Supplied by length or weight</p>
+          <a class="spec-go" href="#quote" data-category="Wrought iron">Get a price<span class="sr"> for Wrought iron</span><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path fill="currentColor" d="M4 11.25a.75.75 0 0 0 0 1.5zm0 1.5h16v-1.5H4z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m14 6l6 6l-6 6"/></g></svg></a>
+        </div>
       </article>
-      <article class="spec rail-item">
-        <header><h3>General merchandise</h3></header>
-        <small>Trading and supply contracts</small>
-        <ul><li>Food and agro inputs</li><li>Consumables in bulk</li><li>Branded and custom items</li></ul>
-        <p class="spec-note">Bulk and repeat orders</p>
-        <svg class="spec-art" viewBox="0 0 120 80"><g><path d="M14 30 44 16l30 14v30L44 74 14 60z"/><path d="M14 30l30 14 30-14M44 44v30"/><rect x="82" y="40" width="28" height="30"/><path d="M82 50h28M96 40v30"/></g></svg>
-        <a class="spec-go" href="#quote" data-category="General merchandise">Get a price<span class="sr"> for General merchandise</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <article class="prod prod-electrical rail-item">
+        <div class="p3d" data-product="electrical" aria-hidden="true"><svg class="spec-art" viewBox="0 0 120 80"><g><path d="M74 8v14M68 22h12v8H68zM68 30c-16 12-12 32 6 32s22-20 6-32"/><rect x="18" y="28" width="28" height="28" rx="3"/><path d="M27 34h10v16H27z"/></g></svg></div>
+        <div class="prod-copy">
+          <h3>Electrical / electronic items</h3>
+          <p class="prod-sub">For homes, shops and offices</p>
+          <ul><li>Electrical items</li><li>Electronic items</li></ul>
+          <p class="spec-note">Supplied by the piece, set or roll</p>
+          <a class="spec-go" href="#quote" data-category="Electrical / electronic items">Get a price<span class="sr"> for Electrical / electronic items</span><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path fill="currentColor" d="M4 11.25a.75.75 0 0 0 0 1.5zm0 1.5h16v-1.5H4z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m14 6l6 6l-6 6"/></g></svg></a>
+        </div>
       </article>
     </div>
     <div class="rail-dots"></div></div>
@@ -182,8 +194,7 @@
         <label>Category
           <select name="category" required>
             <option value="">Choose</option>
-            <option>Oil &amp; gas materials</option><option>Industrial equipment</option><option>Building materials</option>
-            <option>Medical supplies</option><option>IT &amp; office</option><option>General merchandise</option>
+            <option>Aluminium materials</option><option>Accessories</option><option>Cladding / partition boards</option><option>Wall decorative boards &amp; panels</option><option>Wrought iron</option><option>Electrical / electronic items</option>
           </select>
         </label>
         <label>Condition
@@ -194,7 +205,7 @@
         </label>
       </div>
       <label class="full">Item description
-        <textarea name="item" rows="4" placeholder="e.g. 4&quot; ANSI 600 ball valves, forged steel" required></textarea>
+        <textarea name="item" rows="4" placeholder="e.g. 20 sheets of NT47 Brushed Gold cladding" required></textarea>
       </label>
       <div class="row r2">
         <label>Company / name<input name="name" placeholder="Your company" required></label>
@@ -253,17 +264,17 @@
   <footer class="foot">
     <img src="assets/logo-white.svg" alt="Gorpat Trading Limited">
     <span>© <span id="yr"></span> Gorpat Trading Limited. Trading and procurement services.</span>
-    <a class="foot-btn" href="admin/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Staff sign-in</a>
+    <a class="foot-btn" href="admin/"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 16c0-2.828 0-4.243.879-5.121C3.757 10 5.172 10 8 10h8c2.828 0 4.243 0 5.121.879C22 11.757 22 13.172 22 16s0 4.243-.879 5.121C20.243 22 18.828 22 16 22H8c-2.828 0-4.243 0-5.121-.879C2 20.243 2 18.828 2 16Z"/><circle cx="12" cy="16" r="2" opacity=".5"/><path stroke-linecap="round" d="M6 10V8a6 6 0 1 1 12 0v2" opacity=".5"/></g></svg>Staff sign-in</a>
   </footer>
 </div>
 
 <script src="assets/js/config.js?v=6"></script>
 <script src="assets/js/site.js?v=8"></script>
-<script src="assets/js/gselect.js?v=4"></script>
+<script src="assets/js/gselect.js?v=5"></script>
 <script src="assets/vendor/gsap.min.js"></script>
 <script src="assets/vendor/ScrollTrigger.min.js"></script>
 <script src="assets/vendor/SplitText.min.js"></script>
 <script src="assets/vendor/lenis.min.js"></script>
-<script src="assets/js/motion.js?v=1"></script>
+<script src="assets/js/motion.js?v=3"></script>
 </body>
 </html>

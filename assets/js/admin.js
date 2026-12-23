@@ -5,31 +5,7 @@
   let EXCEL_VIEW = null;
 
   /* ---------------- icons ---------------- */
-  const P = {
-    overview: '<path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z" fill="currentColor"/>',
-    clients: '<circle cx="9" cy="7.5" r="3.5" fill="currentColor"/><circle cx="17" cy="8.5" r="2.8" fill="currentColor"/><path d="M2 20c0-4 3.1-6.5 7-6.5s7 2.5 7 6.5zM16.5 13.6c3 .2 5.5 2.3 5.5 5.4v1h-4.6c0-2.6-.3-4.7-.9-6.4z" fill="currentColor"/>',
-    procurement: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z" fill="currentColor"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="#fbfbfd" stroke-width="1.6" fill="none"/>',
-    invoices: '<path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="currentColor"/><path d="M14 2v6h6M8 13h8M8 17h5" stroke="#fbfbfd" stroke-width="1.8" fill="none"/>',
-    quotations: '<rect x="4" y="2" width="16" height="20" rx="2.5" fill="currentColor"/><rect x="7" y="5" width="10" height="4" rx="1" fill="#fbfbfd"/><circle cx="8.5" cy="13" r="1.2" fill="#fbfbfd"/><circle cx="12" cy="13" r="1.2" fill="#fbfbfd"/><circle cx="15.5" cy="13" r="1.2" fill="#fbfbfd"/><circle cx="8.5" cy="17" r="1.2" fill="#fbfbfd"/><rect x="11" y="15.8" width="5.7" height="2.4" rx="1.2" fill="#fbfbfd"/>',
-    expenses: '<path d="M5 2h14v20l-3.5-2-3.5 2-3.5-2L5 22z" fill="currentColor"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4" stroke="#fbfbfd" stroke-width="1.8" fill="none"/>',
-    payments: '<rect x="2" y="5" width="20" height="14" rx="2.5" fill="currentColor"/><path d="M2 9.5h20" stroke="#fbfbfd" stroke-width="2.2"/><rect x="5" y="13.5" width="5" height="2" rx="1" fill="#fbfbfd"/>',
-    vendors: '<path d="M2 6h12v10H2zM14 9h4.5l3.5 4v3h-8z" fill="currentColor"/><circle cx="6" cy="17.5" r="2.3" fill="currentColor" stroke="#fbfbfd" stroke-width="1.4"/><circle cx="17.5" cy="17.5" r="2.3" fill="currentColor" stroke="#fbfbfd" stroke-width="1.4"/>',
-    reports: '<path d="M3 21h18" stroke="currentColor" stroke-width="2"/><rect x="4" y="12" width="3.2" height="7" fill="currentColor"/><rect x="9" y="8" width="3.2" height="11" fill="currentColor"/><rect x="14" y="10" width="3.2" height="9" fill="currentColor"/><path d="M4 9l5-4 5 3 6-5" stroke="currentColor" stroke-width="1.8" fill="none"/>',
-    settings: '<path d="M10.3 2h3.4l.5 2.6 1.8.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.8 2.6.5v3.4l-2.6.5-.8 1.8 1.5 2.2-2.4 2.4-2.2-1.5-1.8.8-.5 2.6h-3.4l-.5-2.6-1.8-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.8L2 13.7v-3.4l2.6-.5.8-1.8-1.5-2.2 2.4-2.4 2.2 1.5 1.8-.8z" fill="currentColor"/><circle cx="12" cy="12" r="3.2" fill="#fbfbfd"/>',
-    doc: '<path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.8"/>',
-    search: '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
-    plus: '<path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
-    plusC: '<circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7v10M7 12h10" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>',
-    plusO: '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-    user: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.5 18.5c1.3-2 3.2-3 5.5-3s4.2 1 5.5 3" fill="none" stroke="currentColor" stroke-width="2"/>',
-    back: '<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
-    pen: '<path d="M4 20h4L19 9l-4-4L4 16z" fill="currentColor"/>',
-    filter: '<path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
-    cal: '<rect x="3.5" y="5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2"/>',
-    chevL: '<path d="M14 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
-    chevR: '<path d="M10 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
-    star: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" fill="currentColor"/>',
-  };
+  const P = window.GT_ICONS;   // icons.js
   const ic = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 
   /* ---------------- helpers ---------------- */
@@ -74,7 +50,7 @@
   function modal(title, body, { wide = false, onOpen, preserveParent = false } = {}) {
     if (preserveParent && !modalEl.hidden && modalEl.firstElementChild) modalParents.push(modalEl.firstElementChild);
     else modalParents.length = 0;
-    modalEl.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}<button type="button" data-close aria-label="Close">×</button></h3>${body}</div>`;
+    modalEl.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}<button type="button" data-close aria-label="Close">${ic('close')}</button></h3>${body}</div>`;
     modalEl.hidden = false;
     const m = $('.modal', modalEl);
     const first = m.querySelector('input:not([type=hidden]),select,textarea');
@@ -295,7 +271,7 @@
     const reqs = db.all('quotations').filter((q) => q.status === 'Request');
     const enq = db.all('enquiries').filter((e) => e.status === 'New');
     main.innerHTML = `<div class="page">${head('Business overview')}
-      ${GT.pendingAdmins ? `<a class="notice" href="#/account/admins"><b>${GT.pendingAdmins} admin request${GT.pendingAdmins > 1 ? 's' : ''} waiting for your approval</b><span>Review →</span></a>` : ''}
+      ${GT.pendingAdmins ? `<a class="notice" href="#/account/admins"><b>${GT.pendingAdmins} admin request${GT.pendingAdmins > 1 ? 's' : ''} waiting for your approval</b><span>Review <svg class="i go" viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path fill="currentColor" d="M4 11.25a.75.75 0 0 0 0 1.5zm0 1.5h16v-1.5H4z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m14 6l6 6l-6 6"/></g></svg></span></a>` : ''}
       <div class="kpis">
         <div class="kpi accent"><small>Collected in ${MONTHS[now.getMonth()]}</small><b class="tnum">${moneyShort(collected)}</b><span>from ${db.all('payments').filter((p) => p.date.startsWith(ym)).length} payment(s)</span></div>
         <div class="kpi"><small>Outstanding receivables</small><b class="tnum">${moneyShort(outstanding)}</b><span style="color:${overdue.length ? 'var(--red)' : ''}">${overdue.length} overdue invoice(s)</span></div>
@@ -853,7 +829,6 @@
   /* ================= ACCOUNT ================= */
   // One page for everyone. It shows the account type, then the settings that type can use:
   // head admin → Profile & security, Business settings, Admins; admin → Profile & security, My access.
-  P.account = '<circle cx="12" cy="7.8" r="4.3" fill="currentColor"/><path d="M3.4 21.2c.7-4.4 4.1-7.1 8.6-7.1s7.9 2.7 8.6 7.1z" fill="currentColor"/>';
   let aTab = 'profile';
   PAGES.settings = () => location.replace('#/account');
   PAGES.account = function () {
@@ -1062,22 +1037,6 @@
   /* ================= OPERATIONS MODULES =================
    * Pipeline, Returns & credit notes, Warehouses, Stock & batches, Transfers, Deliveries,
    * Drivers & routes, Cost ledger, P&L, Cash flow, VAT summary, Staff, Attendance, Payroll. */
-  Object.assign(P, {
-    pipeline: '<path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" fill="currentColor"/>',
-    returns: '<path d="M9 4 4 9l5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
-    warehouses: '<path d="M2 9.5 12 3l10 6.5V21H2z" fill="currentColor"/><rect x="7" y="13" width="10" height="8" fill="#fbfbfd"/><path d="M7 16.2h10M7 18.8h10" stroke="currentColor" stroke-width="1.3"/>',
-    stock: '<rect x="3" y="12.5" width="8" height="8" rx="1.2" fill="currentColor"/><rect x="13" y="12.5" width="8" height="8" rx="1.2" fill="currentColor"/><rect x="8" y="3" width="8" height="8" rx="1.2" fill="currentColor"/>',
-    transfers: '<path d="M4 8h15l-4-4M20 16H5l4 4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>',
-    deliveries: '<path d="M2 5h12v11H2zM14 8.5h4.5l3.5 4V16h-8z" fill="currentColor"/><circle cx="6.5" cy="17.5" r="2.3" fill="currentColor" stroke="#fbfbfd" stroke-width="1.4"/><circle cx="17.5" cy="17.5" r="2.3" fill="currentColor" stroke="#fbfbfd" stroke-width="1.4"/><path d="M5 10.5l2 2 4-4" fill="none" stroke="#fbfbfd" stroke-width="1.7" stroke-linecap="round"/>',
-    drivers: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M3.8 10.6 9.6 12M14.4 12l5.8-1.4M12 14.4v6" stroke="currentColor" stroke-width="2.2"/>',
-    pnl: '<path d="M5 20v-8M11 20V5M17 20v-6M2 20.5h20" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
-    cashflow: '<path d="M3 17l5.5-5.5 4 4L20 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.5 8H20v5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
-    vat: '<rect x="3" y="3" width="18" height="18" rx="3.5" fill="currentColor"/><path d="M8 16 16 8" stroke="#fbfbfd" stroke-width="2" stroke-linecap="round"/><circle cx="8.6" cy="8.6" r="1.7" fill="#fbfbfd"/><circle cx="15.4" cy="15.4" r="1.7" fill="#fbfbfd"/>',
-    costledger: '<path d="M6 2.5h11.5A1.5 1.5 0 0 1 19 4v17.5H7.5A2.5 2.5 0 0 1 5 19V3.5a1 1 0 0 1 1-1z" fill="currentColor"/><path d="M9 7.5h6.5M9 11.5h6.5M9 15.5h4" stroke="#fbfbfd" stroke-width="1.8"/>',
-    employees: '<rect x="4" y="2.5" width="16" height="19" rx="2.5" fill="currentColor"/><circle cx="12" cy="10" r="3" fill="#fbfbfd"/><path d="M7.5 17.5c.9-2.1 2.5-3.1 4.5-3.1s3.6 1 4.5 3.1" fill="none" stroke="#fbfbfd" stroke-width="1.8" stroke-linecap="round"/>',
-    attendance: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.2" fill="currentColor"/><path d="M3.5 10h17" stroke="#fbfbfd" stroke-width="2"/><path d="M8 2.8v4M16 2.8v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8.6 14.8l2.2 2.2 4.4-4.4" fill="none" stroke="#fbfbfd" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
-    payroll: '<rect x="2" y="6" width="20" height="12.5" rx="2.2" fill="currentColor"/><circle cx="12" cy="12.25" r="3.1" fill="#fbfbfd"/><circle cx="5.6" cy="12.25" r="1.1" fill="#fbfbfd"/><circle cx="18.4" cy="12.25" r="1.1" fill="#fbfbfd"/>',
-  });
 
   // small helpers
   const pick = (col, label, empty = '—') => () => [['', empty]].concat(db.all(col).map((r) => [r.id, label(r)]));
@@ -1254,7 +1213,7 @@
     const pctOf = w => siteStock(w).percent;
     const hot = ws.filter((w) => pctOf(w) >= 90);
     main.innerHTML = `<div class="page">${head('Warehouses', { label: 'NEW WAREHOUSE', act: 'add-warehouses' })}${subhead('On hand is grouped by unit. Capacity percentages require one matching unit, such as pc, sheet or kg.')}
-      ${hot.map((w) => `<a class="notice" href="#/transfers"><b>${esc(w.name)} is ${pctOf(w)}% full</b><span>Plan a transfer →</span></a>`).join('')}
+      ${hot.map((w) => `<a class="notice" href="#/transfers"><b>${esc(w.name)} is ${pctOf(w)}% full</b><span>Plan a transfer <svg class="i go" viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path fill="currentColor" d="M4 11.25a.75.75 0 0 0 0 1.5zm0 1.5h16v-1.5H4z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m14 6l6 6l-6 6"/></g></svg></span></a>`).join('')}
       <div class="card-grid">${ws.map((w) => { const oh = siteStock(w).totals.map(([u,q])=>num(q)+' '+u).join(' / ') || '0', pct = Math.min(100, pctOf(w)); return `<article class="tile" data-edit="warehouses:${w.id}" tabindex="0">
         <h4>${esc(w.name)}</h4><small>${esc([w.location, w.type].filter(Boolean).join(' · ') || '—')}</small>
         <div class="util"><div class="util-top"><span>Utilisation</span><b class="tnum">${Number(w.capacity) ? pctOf(w) + '%' : '—'}</b></div><div class="util-bar"><i style="width:${pct}%" class="${pct >= 90 ? 'hot' : pct >= 75 ? 'warm' : ''}"></i></div></div>
@@ -1519,7 +1478,7 @@
     }
     const max = Math.max(1, ...weeks.map((w) => Math.max(w.cin, w.cout)));
     main.innerHTML = `<div class="page">${head('Cash flow')}${subhead(`${MONTHS[now.getMonth()]} to date. Cash in is payments received; cash out is expenses (including paid payroll).`)}
-      ${!opening0 && GT.can('settings') ? '<a class="notice" href="#/account/business"><b>Set your starting cash balance for accurate balances</b><span>Settings →</span></a>' : ''}
+      ${!opening0 && GT.can('settings') ? '<a class="notice" href="#/account/business"><b>Set your starting cash balance for accurate balances</b><span>Settings <svg class="i go" viewBox="0 0 24 24" aria-hidden="true"><g fill="none"><path fill="currentColor" d="M4 11.25a.75.75 0 0 0 0 1.5zm0 1.5h16v-1.5H4z" opacity=".5"/><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m14 6l6 6l-6 6"/></g></svg></span></a>' : ''}
       ${kpiRow([['Opening balance', moneyShort(openM), `1 ${MONTHS[now.getMonth()]}`], ['Cash in', moneyShort(cin)], ['Cash out', moneyShort(cout)], ['Closing balance', moneyShort(openM + cin - cout), 'today', true]])}
       <div class="panel"><h3>Weekly cash in vs cash out <span class="legend"><span><i style="background:var(--orange)"></i>Cash in</span><span><i style="background:#3b3b44"></i>Cash out</span></span></h3>
         <div class="chart">${weeks.map((w) => `<div class="col"><div class="bars"><div class="bar rev" style="height:${(w.cin / max) * 100}%" data-v="${moneyShort(w.cin)}"></div><div class="bar exp" style="height:${(w.cout / max) * 100}%" data-v="${moneyShort(w.cout)}"></div></div></div>`).join('')}</div>
@@ -1646,7 +1605,6 @@
   }
 
   /* ================= ITEMS CATALOGUE ================= */
-  P.items = '<path d="M12 2.5 21 7v10l-9 4.5L3 17V7z" fill="currentColor"/><path d="M3 7l9 4.5L21 7M12 11.5v10" fill="none" stroke="#fbfbfd" stroke-width="1.6"/><path d="M7.5 4.8 16.5 9.3" stroke="#fbfbfd" stroke-width="1.6"/>';
   // Same rules as supabase/004_items.sql (generated from QUANTITY TABLE.xlsx): first match wins.
   const ITEM_CATS = [
     ['EBM system', /ebm/i], ['Ghana system', /ghana/i], ['Doors & handrails', /door|hand ?rail|hindge|furniture/i],
@@ -1880,7 +1838,6 @@
   }
 
   /* ================= TRADING WORKSPACE ================= */
-  Object.assign(P, { categories: P.items, salesorders: P.doc, packages: P.stock, receipts: P.procurement, bills: P.expenses, documents: P.doc, adjustments: P.transfers });
   Object.assign(SECTION_LABELS, { sales_orders: 'Sales orders', packages: 'Packages', purchase_receives: 'Purchase receives', bills: 'Bills', documents: 'Documents', stock_adjustments: 'Inventory adjustments' });
   Object.assign(TONE, { Confirmed: 'Ordered', Packed: 'Pending', Shipped: 'In transit', Delivered: 'Paid', Unpaid: 'Pending', 'Pending inspection': 'Pending', 'Not shipped': 'Draft' });
   const tradeDate = { name: 'date', label: 'Date', type: 'date', required: true, half: true };

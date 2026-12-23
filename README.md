@@ -163,5 +163,10 @@ The admin sign-in screen has an animated brand backdrop built in CSS (no downloa
 
 - Libraries live in `assets/vendor/` (versions and licences in its README): GSAP, Lenis, Swiper, Three.js. There is no build step.
 - Website: `assets/js/motion.js` runs the animations; `assets/js/container3d.js` is the 3D container, loaded only near its section and skipped on 2G, data-saver, low-memory or non-WebGL devices, which keep the drawn container.
+- Website: `assets/js/products3d.js` draws one 3D animation per product group in the Procurement section, under the same conditions (otherwise the line drawings stay). The six groups match the inventory categories in the admin; if those change, update the cards and the quotation form in `index.html`.
 - Admin: `assets/js/admin-motion.js` (figures count up once per page, chart bars grow, windows close softly).
 - Visitors who ask their device for reduced motion get still pages.
+
+## Icons
+
+Solar Icons (line-duotone) by 480 Design, licensed CC BY 4.0, the same pack as Spyda. Admin icons are in `assets/js/icons.js`; the few on the website are inline in `index.html`.

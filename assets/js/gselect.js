@@ -6,8 +6,9 @@
  * Type to filter; use arrow keys and Enter to choose, Escape or Tab to close. */
 (function () {
   const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const CHEVRON = '<svg class="gs-chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  const CHECK = '<svg class="gs-check" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5 8.5 14 15 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // Solar Icons, line-duotone (see icons.js)
+  const CHEVRON = '<svg class="gs-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="m19 9l-7 6l-7-6"/></svg>';
+  const CHECK = '<svg class="gs-check" viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(12 12) scale(1.6) translate(-12 -12)"><g fill="none" stroke="currentColor" stroke-width="0.938"><path stroke-linecap="round" stroke-linejoin="round" d="m8.5 12.5l2 2l5-5"/></g></g></svg>';
   let uid = 0;
   let open = null; // { sel, trig, pop, scrim, items, idx }
 
